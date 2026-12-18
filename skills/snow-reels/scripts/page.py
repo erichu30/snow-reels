@@ -1,7 +1,7 @@
 """挑片網頁：每段候選前後多留幾秒，使用者自己拉起訖、標想要／不要；360 還能轉方向、調遠近
 
   page.py build 名稱 --ids 47 86 … | --top 20 | --plan plan.json [--around 5 8] [--notes notes.json] [--anyone]
-      產生 <data>/挑片頁/名稱/，可續跑（做好的片段不重做）。360 一段約 5 分鐘，放背景
+      產生 <data>/挑片頁/名稱/，可續跑（做好的片段不重做）。X5 一段約 5 分鐘（其他 360 相機約半分鐘），放背景
   page.py serve 名稱 [--lan] [--port 8790]
       在這台 Mac 開啟網頁，選擇自動存成 選擇.json；--lan 讓同一個 Wi-Fi 的手機也能開。Ctrl-C 停止
   page.py picks 名稱 [選擇.json] [--save]
@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import numpy as np
 
 import common as cm
+import pano
 import pick
 
 W, H, Z, FPS = 1792, 896, 832, 30000 / 1001
@@ -164,14 +165,14 @@ def phone(r, a, dur, mp4, w=540):
 
 
 def poster(mp4, t, kind, jpg):
-    crop = "crop=ih*9/16:ih," if kind == "x5" else ""
+    crop = "crop=ih*9/16:ih," if cm.is360(kind) else ""
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(mp4), "-frames:v", "1", "-vf", f"{crop}scale=180:320", "-q:v", "5", str(jpg)], check=True)
 
 
 def entry(r, info, note):
     a = round(info["a"], 3)
     lo = max(0.0, r["t0"] - a)
-    return {"id": f"C{r['id']}", "k": "360" if r["kind"] == "x5" else "手機", "y": {"jump": "跳躍", "scenery": "雪景"}.get(r["type"], "滑行"), "d": r["day"], "m": note, "me": r["kind"] == "x5" or r["type"] == "scenery" or bool(cm.CFG["outfit"]) and r["me"] >= cm.CFG["outfit"]["me_min"], "a": a, "dur": round(info["dur"], 2), "total": round(r["total"], 1), "in": round(lo, 1), "out": round(min(info["dur"], lo + r["dur"]), 1), "pitch": info["pitch"], "marks": info["marks"], "el": info["el"]}
+    return {"id": f"C{r['id']}", "k": "360" if cm.is360(r) else "手機", "y": {"jump": "跳躍", "scenery": "雪景"}.get(r["type"], "滑行"), "d": r["day"], "m": note, "me": r["kind"] == "x5" or r["type"] == "scenery" or bool(cm.CFG["outfit"]) and r["me"] >= cm.CFG["outfit"]["me_min"], "a": a, "dur": round(info["dur"], 2), "total": round(r["total"], 1), "in": round(lo, 1), "out": round(min(info["dur"], lo + r["dur"]), 1), "pitch": info["pitch"], "marks": info["marks"], "el": info["el"]}
 
 
 def rows_of(a):
@@ -193,7 +194,7 @@ def build(a):
     for s in ("v", "t", "trk"):
         (d / s).mkdir(parents=True, exist_ok=True)
     out, src, bad = [], {}, []
-    for r in sorted(rows, key=lambda r: (r["kind"] == "x5", r["day"], r["id"])):
+    for r in sorted(rows, key=lambda r: (cm.is360(r), r["day"], r["id"])):
         n = f"C{r['id']}"
         t, dur = span(r["t0"], r["dur"], r["total"], a.around)
         mp4, trk = d / "v" / f"{n}.mp4", d / "trk" / f"{n}.npz"
@@ -202,7 +203,7 @@ def build(a):
             mp4.unlink(missing_ok=True)
             trk.unlink(missing_ok=True)
         try:
-            info = x5(r, t, dur, mp4, trk) if r["kind"] == "x5" else phone(r, t, dur, mp4)
+            info = x5(r, t, dur, mp4, trk) if r["kind"] == "x5" else pano.page_video(r, t, dur, mp4, W, H, FPS, X264, FOV) if r["kind"] == "pano" else phone(r, t, dur, mp4)
             e = entry(r, info, notes.get(str(r["id"]), "")) | ({"v": "want"} if a.want else {})
             poster(mp4, (e["in"] + e["out"]) / 2, r["kind"], d / "t" / f"{n}.jpg")
         except Exception as x:  # noqa: BLE001 一段失敗不要拖累整頁

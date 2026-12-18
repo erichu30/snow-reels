@@ -63,7 +63,7 @@ def make(R, c, name, t0, t1, tags, who="我", note="", rate="可用", look=None)
     if any(r["path"] == s["path"] and abs(r["t0"] - t0) < 0.3 and r.get("look") == look for r in R):
         return None
     n = max((int(r["id"][1:]) for r in R), default=0) + 1
-    r = {"id": f"K{n:03d}", "path": s["path"], "kind": "360" if s["kind"] == "x5" else "手機", "day": s["day"], "t0": t0, "t1": t1, "who": who, "tags": tags.split(), "note": note, "rate": rate, "used": [], **({"look": look} if look else {})}
+    r = {"id": f"K{n:03d}", "path": s["path"], "kind": "360" if cm.is360(s["kind"]) else "手機", "day": s["day"], "t0": t0, "t1": t1, "who": who, "tags": tags.split(), "note": note, "rate": rate, "used": [], **({"look": look} if look else {})}
     R.append(r)
     return r
 
@@ -95,7 +95,7 @@ def frames(r, fps, dur, w, h):
     if r["kind"] == "手機":
         return cm.phone_frames(r["path"], fps, r["t0"], dur, w, h)
     look = r.get("look")
-    return cm.x5_frames(r["path"], fps, r["t0"], dur, w, h, smooth_s=1.5 if look else 0.7, person=0.35, look=look)
+    return cm.frames360(r["path"], fps, r["t0"], dur, w, h, smooth_s=1.5 if look else 0.7, person=0.35, look=look)
 
 
 def thumb(r):

@@ -52,7 +52,7 @@ def decide(rows, K, see, want=30, max360=10):
         out[r["id"]] = ("no" if why else "want", why)
     ok = sorted((r for r in rows if not out[r["id"]][1]), key=lambda r: (-r["score"], r["id"]))
     for r in ok:
-        x5 = r["kind"] == "x5"
+        x5 = cm.is360(r)
         if best.setdefault(r["path"], r["id"]) != r["id"]:
             why = "同一支影片有分數更高的一段"
         elif used >= want:
@@ -86,7 +86,7 @@ def small360(r, mp4):
     tmp = mp4.with_suffix(".tmp.mp4")
     e = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "pipe:0", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-crf", "27", *page.X264, str(tmp)], stdin=subprocess.PIPE)
     n = 0
-    for f in cm.x5_frames(r["path"], FPS, r["t0"], r["dur"], W, H, smooth_s=0.7, person=r["h"]):
+    for f in cm.frames360(r["path"], FPS, r["t0"], r["dur"], W, H, smooth_s=0.7, person=r["h"]):
         e.stdin.write(f.tobytes())
         n += 1
     e.stdin.close()
@@ -117,9 +117,9 @@ def make(r, d):
     n = f"C{r['id']}"
     mp4 = d / "v" / f"{n}.mp4"
     try:
-        sec = small360(r, mp4) if r["kind"] == "x5" else page.phone(r, r["t0"], r["dur"], mp4, W)["dur"]
+        sec = small360(r, mp4) if cm.is360(r) else page.phone(r, r["t0"], r["dur"], mp4, W)["dur"]
         page.poster(mp4, sec / 2, "", d / "t" / f"{n}.jpg")
-        return r["id"], {"dur": round(sec, 2), "see": "ski" if r["kind"] == "x5" else look(mp4, sec)}
+        return r["id"], {"dur": round(sec, 2), "see": "ski" if cm.is360(r) else look(mp4, sec)}
     except Exception as x:  # noqa: BLE001 一段失敗不要拖累整頁
         mp4.unlink(missing_ok=True)
         return r["id"], f"{type(x).__name__}: {x}"[:300]
@@ -129,7 +129,7 @@ def write(d, rows, done, K, want, max360):
     """已做好的片段 → 頁面資料。分數高的在前，日期讓頁面自己排"""
     rows = sorted((r for r in rows if r["id"] in done), key=lambda r: (-r["score"], r["id"]))
     V = decide(rows, K, {i: x["see"] for i, x in done.items()}, want, max360)
-    out = [{"id": f"C{r['id']}", "k": "360" if r["kind"] == "x5" else "手機", "y": {"jump": "跳躍", "scenery": "雪景"}.get(r["type"], "滑行"), "d": r["day"], "dur": done[r["id"]]["dur"], "v": V[r["id"]][0], "why": V[r["id"]][1]} for r in rows]
+    out = [{"id": f"C{r['id']}", "k": "360" if cm.is360(r) else "手機", "y": {"jump": "跳躍", "scenery": "雪景"}.get(r["type"], "滑行"), "d": r["day"], "dur": done[r["id"]]["dur"], "v": V[r["id"]][0], "why": V[r["id"]][1]} for r in rows]
     tmp = d / "data.tmp"
     tmp.write_text("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in out) + "\n]\n")
     tmp.replace(d / "data.json")
@@ -145,7 +145,7 @@ def build(a):
         raise SystemExit(f"{a.name} 是挑片頁的名稱，總覽頁請換一個")
     if not rows:
         raise SystemExit("這段日期沒有候選片段；先跑 scan.py list、check、run")
-    roots = {Path(p).expanduser() for k in ("phone_roots", "x5_roots") for p in cm.CFG[k]}
+    roots = {Path(p).expanduser() for k in ("phone_roots", "360_roots") for p in cm.CFG[k]}
     if miss := [str(p) for p in roots if not p.is_dir()]:
         raise SystemExit(f"找不到 {'、'.join(miss)}（外接硬碟或 NAS 沒連上？）")
     old = json.loads((d / "來源.json").read_text()) if (d / "來源.json").exists() else {}
@@ -191,7 +191,8 @@ def picks(a):
     n = sum(x["k"] == "360" for x in data if int(x["id"][1:]) in ids)
     print(f"要 {len(ids)} 段（360 {n} 段），使用者加回 {sum(v[i] == 'want' != base[i] for i in v)} 段、拿掉 {sum(v[i] == 'no' != base[i] for i in v)} 段")
     if ids:
-        print(f"下一步（360 約 {n * 5} 分鐘）：page.py build {a.name}_細修 --want --ids {' '.join(map(str, ids))}")
+        per = 5 if cm.CFG["cam360"] == "x5" else 0.5  # X5 要拼接；其他相機的全景影片只要找人
+        print(f"下一步（360 約 {max(1, round(n * per))} 分鐘）：page.py build {a.name}_細修 --want --ids {' '.join(map(str, ids))}")
 
 
 def main():
@@ -202,7 +203,7 @@ def main():
     b.add_argument("--since")
     b.add_argument("--until")
     b.add_argument("--want", type=int, default=30, help="預先勾要的段數上限")
-    b.add_argument("--max360", type=int, default=10, help="其中 360 的上限；之後一段要做 5 分鐘")
+    b.add_argument("--max360", type=int, default=10, help="其中 360 的上限；之後 X5 一段要做 5 分鐘")
     b.add_argument("--limit", type=int, help="這次最多做幾段，試跑用")
     b.add_argument("--jobs", type=int, default=3)
     p = s.add_parser("serve")

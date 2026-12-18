@@ -2,9 +2,10 @@
 
   start.py check
       逐項檢查並說明怎麼修；不改任何東西
-  start.py init [--phone 資料夾…] [--x5 資料夾…] [--photos 資料夾…] [--resort 名稱 緯度 經度 [公里]] [--exclude 字串…]
-                [--data 資料夾] [--movies 資料夾] [--name 名字…] [--max360 3]
+  start.py init [--phone 資料夾…] [--360 資料夾…] [--camera x5|其他] [--photos 資料夾…] [--resort 名稱 緯度 經度 [公里]]
+                [--exclude 字串…] [--data 資料夾] [--movies 資料夾] [--name 名字…] [--max360 3|不限]
       寫入個人設定；只改有給的項目。--resort 一次一個，重複執行可加多個；同名會取代
+      --camera：360 相機是 Insta360 X5 寫 x5（讀原始檔），其他 360 相機寫「其他」（讀 App 匯出的全景影片）。--x5 是 --360 的舊名
   start.py outfit 照片…
       從本人的照片量外套和雪褲的顏色（每張取最大的人），存進設定並輸出檢查圖；--clear 取消認人
   start.py model
@@ -28,6 +29,7 @@ URL = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
 SHA = "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
 PORT = 19501
 EDITS = "https://edits.instagram.com/desktop/"
+UNSET = object()  # 沒給 --max360（不能用字串：argparse 會把字串預設值也拿去轉換）
 PIXI = ('這台沒有 Homebrew，用 pixi 裝（不用密碼，AI 可以代跑，先問使用者）：curl -fsSL https://pixi.sh/install.sh | PIXI_NO_TELEMETRY=1 sh ，'
         '再 ~/.pixi/bin/pixi global install "ffmpeg[build=gpl*]" exiftool 。詳見 references/setup.md 第 1 節')
 
@@ -77,8 +79,12 @@ def check(_):
     line(Path(c["yolo"]).expanduser().is_file(), "人物偵測模型", "start.py model")
     print("== 個人設定")
     line(cm.CONFIG.is_file(), str(cm.CONFIG), "start.py init")
-    line(c["phone_roots"] or c["x5_roots"], "素材資料夾", "start.py init --phone … 或 --x5 …")
-    for k in ("phone_roots", "x5_roots", "photo_roots"):
+    line(c["phone_roots"] or c["360_roots"], "素材資料夾", "start.py init --phone … 或 --360 …")
+    if c["360_roots"]:
+        cam = cm.CAMS360[c["cam360"]]
+        line(True, f"360 相機：{cam['name']}，讀{cam['files']}", "")
+        line(cam["tested"], "這種 360 相機用真的檔案測過", "還沒有人用真的檔案完整跑過；第一次先剪一兩段看結果，有問題告訴 AI 助手", need=False)
+    for k in ("phone_roots", "360_roots", "photo_roots"):
         for p in c.get(k, []):
             line(Path(p).expanduser().is_dir(), f"{k}：{p}", "外接硬碟或 NAS 沒連上，或路徑打錯")
     line(c.get("photo_roots") or c["phone_roots"], "照片資料夾（快閃版用；沒設定就找手機影片的資料夾）", "start.py init --photos …", need=False)
@@ -94,6 +100,16 @@ def check(_):
     return bool(bad)
 
 
+def camera(v):
+    """360 相機的寫法 → 設定值"""
+    v = str(v).strip().lower().replace(" ", "")
+    if v in ("x5", "insta360x5", "insta360-x5"):
+        return "x5"
+    if v in ("其他", "other", "pano", "全景"):
+        return "other"
+    raise argparse.ArgumentTypeError(f"「{v}」不認得：Insta360 X5 寫 x5，其他 360 相機寫「其他」")
+
+
 def folder(p):
     p = Path(p).expanduser().resolve()
     if not p.is_dir():
@@ -103,18 +119,26 @@ def folder(p):
 
 def init(a):
     d = own()
-    for k, v in (("phone_roots", a.phone), ("x5_roots", a.x5), ("photo_roots", a.photos)):
+    if "x5_roots" in d:  # 舊版設定改成新名稱
+        d.setdefault("360_roots", d["x5_roots"])
+        if d.pop("x5_roots"):
+            d.setdefault("cam360", "x5")
+    for k, v in (("phone_roots", a.phone), ("360_roots", a.r360), ("photo_roots", a.photos)):
         if v is not None:
             d[k] = [folder(p) for p in v]
-    for p in d.get("x5_roots", []) if a.x5 else []:
+    if a.camera:
+        d["cam360"] = a.camera
+    if a.r360 and "cam360" not in d:
+        print("注意：還沒說 360 相機是哪一種，先當成「其他」（讀 App 匯出的全景影片）。Insta360 X5 要加 --camera x5")
+    for p in d.get("360_roots", []) if a.r360 and d.get("cam360") == "x5" else []:
         if not any(Path(p).glob("LRV_*.lrv")):
             print(f"注意：{p} 裡沒有 LRV_*.lrv。要填直接放著 .insv 和 .lrv 的那一層，兩種檔案都要複製")
     if a.exclude is not None:
         d["exclude"] = [x for x in a.exclude if x.strip()]  # 空字串會排除全部
     if a.name is not None:
         d["names"] = a.name
-    if a.max360 is not None:
-        d["max360"] = a.max360
+    if a.max360 is not UNSET:
+        d["max360"] = a.max360  # None＝不設上限
     for k in ("data", "movies"):
         if getattr(a, k):
             d[k] = str(Path(getattr(a, k)).expanduser().resolve())
@@ -251,11 +275,13 @@ def main():
     s.add_parser("check")
     s.add_parser("model")
     p = s.add_parser("init")
-    for k in ("phone", "x5", "photos", "exclude", "name", "resort"):
+    for k in ("phone", "photos", "exclude", "name", "resort"):
         p.add_argument(f"--{k}", nargs="*")
+    p.add_argument("--360", "--x5", dest="r360", nargs="*", help="360 影片的資料夾（--x5 是舊名）")
+    p.add_argument("--camera", type=camera, help="360 相機：x5 或「其他」")
     p.add_argument("--data")
     p.add_argument("--movies")
-    p.add_argument("--max360", type=int)
+    p.add_argument("--max360", type=cm.limit, default=UNSET, help="360 最多幾段；不要上限就寫「不限」")
     p = s.add_parser("outfit")
     p.add_argument("photos", nargs="*")
     p.add_argument("--clear", action="store_true")

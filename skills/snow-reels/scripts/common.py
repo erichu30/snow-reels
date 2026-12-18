@@ -1,4 +1,5 @@
 """共用：設定、資料庫、單一標準的量測（手機與 360 都先變成同尺寸的人物視角）"""
+import argparse
 import json
 import os
 import sqlite3
@@ -31,11 +32,64 @@ def _config():
 CONFIG = _config()
 
 
+
+NO_LIMIT = ("不限", "不設上限", "無上限", "none", "null")
+
+
+def limit(v):
+    """360 段數上限：正整數，或「不限」（存成 null）"""
+    if str(v).strip().lower() in NO_LIMIT:
+        return None
+    try:
+        n = int(v)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"「{v}」不行：寫 1 以上的數字，不要上限就寫「不限」")
+    return n
+
+
+# 360 相機。x5 讀原始檔，能用陀螺儀防抖、修手上的接縫、找跳躍；其他相機讀 App 匯出的全景影片（pano.py）
+CAMS360 = {
+    "x5": {"name": "Insta360 X5", "files": "原始檔 .insv＋.lrv（放在同一層）", "tested": True},
+    "other": {"name": "其他 360 相機", "files": "相機 App 匯出的全景影片（寬高 2:1 的 .mp4／.mov，匯出時開水平校正）", "tested": False},
+}
+KINDS360 = ("x5", "pano")  # 資料庫裡的種類：X5 原始檔、全景影片
+
+
+def is360(r):
+    """候選或檔案是不是 360（r 可以是種類字串或有 kind 的資料）"""
+    return (r if isinstance(r, str) else r["kind"]) in KINDS360
+
+
+def kind360(p):
+    """360 檔案 → 種類：X5 原始檔（LRV／VID）是 x5，其他都當 App 匯出的全景影片"""
+    return "x5" if Path(p).suffix.lower() in (".lrv", ".insv") else "pano"
+
+
+def frames360(p, fps, t0=0, dur=None, w=None, h=None, **k):
+    """任何 360 檔 → 朝向滑行者的直式視角；參數同 x5_frames（turn 只有 X5 量得到）"""
+    w, h = w or VW, h or VH
+    if kind360(p) == "x5":
+        return x5_frames(p, fps, t0, dur, w, h, **k)
+    import pano
+
+    k.pop("turn", None)
+    return pano.frames(p, fps, t0, dur, w, h, **k)
+
+
 def settings():
     """內建預設＋使用者自己的設定。個人資料只放在 CONFIG，不寫進 skill 資料夾，更新 skill 才不會被蓋掉"""
     d = json.loads((HERE / "config.default.json").read_text())
     u = json.loads(CONFIG.read_text()) if CONFIG.is_file() else {}
+    if "x5_roots" in u:  # 舊版設定：只支援 Insta360 X5，360 資料夾叫 x5_roots
+        u.setdefault("360_roots", u["x5_roots"])
+        if u["x5_roots"]:
+            u.setdefault("cam360", "x5")
     o = d | u | {"frame360": d["frame360"] | u.get("frame360", {})}
+    o.pop("x5_roots", None)
+    if o["cam360"] not in CAMS360:
+        raise SystemExit(f"設定的 cam360「{o['cam360']}」不認得，要寫 {' 或 '.join(CAMS360)}（見 references/setup.md）")
     o.setdefault("catalog", f"{o['data']}/catalog/catalog.sqlite")
     o.setdefault("yolo", f"{o['data']}/models/yolo11n.pt")
     if o["outfit"]:

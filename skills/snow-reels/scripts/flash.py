@@ -37,6 +37,7 @@ import numpy as np
 
 import common as cm
 import cut360
+import pano
 import render as rd
 from render import grade
 
@@ -293,8 +294,8 @@ def plan(name):
             s |= {"kind": "photo", "path": str(Path(v).expanduser())}
         elif "file" in s:
             p = Path(s["file"]).expanduser()
-            x5 = p.suffix.lower() in (".lrv", ".insv")
-            s |= {"kind": "x5" if x5 else "phone", "path": str(cut360.lrv(p) if x5 else p), "t": float(s.get("t", 0))}
+            kind = cm.kind360(p) if p.suffix.lower() in (".lrv", ".insv") or pano.is_pano(p) else "phone"
+            s |= {"kind": kind, "path": str(cut360.source(p) if kind != "phone" else p), "t": float(s.get("t", 0))}
         else:
             raise SystemExit(f"鏡頭 {k} 要有 photo 或 file")
         if not Path(s["path"]).is_file():
@@ -340,7 +341,7 @@ def cmd_check(a):
     if twice := [k for k, v in used.items() if v > 1 and shots[k]["kind"] != "photo"]:
         print("同一個影片鏡頭用了兩次以上（每次都從同一秒開始）：", " ".join(twice))
     k = Counter(shots[c[2]]["kind"] for c in cuts)
-    print(f"共 {len(cuts)} 個鏡頭（照片 {k['photo']}、手機 {k['phone']}、360 {k['x5']}），{cuts[-1][4]} 格＝{cuts[-1][4] / FPS:.2f} 秒")
+    print(f"共 {len(cuts)} 個鏡頭（照片 {k['photo']}、手機 {k['phone']}、360 {k['x5'] + k['pano']}），{cuts[-1][4]} 格＝{cuts[-1][4] / FPS:.2f} 秒")
 
 
 def bright(d, p):
@@ -387,7 +388,7 @@ def probe(p):
 
 def base(d, k, s, n, final):
     """影片鏡頭的底片（未調色），存在 base/，同樣的參數下次直接用"""
-    key = json.dumps([s["path"], s["t"], n, s.get("look"), s.get("frame"), final and s["kind"] == "x5", cm.CFG["frame360"]])
+    key = json.dumps([s["path"], s["t"], n, s.get("look"), s.get("frame"), final and cm.is360(s["kind"]), cm.CFG["frame360"]])
     out = d / "base" / f"{k}_{hashlib.sha1(key.encode()).hexdigest()[:10]}.mov"
     if out.is_file():
         return out
@@ -401,9 +402,11 @@ def base(d, k, s, n, final):
              "view": dict(zip(("yaw", "tilt", "hfov"), s["frame"], strict=True)) if s.get("frame") else None}
         if s["kind"] == "phone":
             rd.phone(r, n, t, 1)
-        elif final:
+        elif final and s["kind"] == "x5":
             print(f"{k}：360 正式輸出，約 2–4 分鐘", flush=True)
             rd.x5(r, n, t, Path(tmp))
+        elif final:
+            rd.pano(r, n, t)
         else:
             cut360.draft(Path(s["path"]), argparse.Namespace(t0=s["t"], sec=n / FPS, look=s.get("look")), n, t)
         shutil.move(t, out)

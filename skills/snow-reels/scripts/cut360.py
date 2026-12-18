@@ -1,10 +1,10 @@
-"""單獨剪一段 360 成 1080x1920 直式影片（水平穩定、開闊取景、手部接縫加強；未調色）
+"""單獨剪一段 360 成 1080x1920 直式影片（開闊取景；X5 另有水平穩定和手部接縫加強；未調色）
 
   cut360.py 檔名 起點秒 長度秒 輸出.mov [--look 方位 仰角 | --frame 方向 仰角 視角] [--draft]
-檔名：LRV_*.lrv 或 VID_*.insv，完整路徑或只給檔名（會查素材目錄）。
+檔名：X5 給 LRV_*.lrv 或 VID_*.insv；其他 360 相機給 App 匯出的全景影片。完整路徑或只給檔名（會查素材目錄）。
 --look：不追人，鏡頭轉開拍風景（天燈、飄雪、夜空）；方位、仰角同 clips.py。畫面主角是滑行的人就不要加，晚上也一樣。
 --frame：仍然追著人，但照取景頁調好的方向、仰角、視角（度）輸出。
---draft：幾秒內出 540x960 草稿確認秒數和構圖；快速拼接，手上有接縫是正常的，不能當成品。
+--draft：幾秒內出 540x960 草稿確認秒數和構圖；X5 用快速拼接，手上有接縫是正常的，不能當成品。
 """
 import argparse
 import subprocess
@@ -15,8 +15,27 @@ import common as cm
 import render as rd
 
 
+def source(name):
+    """360 檔名 → 要讀的檔案：X5 是同一段的 LRV，其他相機是全景影片本身"""
+    p = Path(name).expanduser()
+    if cm.kind360(p) == "x5":
+        return lrv(p)
+    if p.parent == Path("."):
+        r = cm.db().execute("select path from files where kind='pano' and path like ? and status!='dup'", (f"%/{p.name}",)).fetchall()
+        if len(r) != 1:
+            raise SystemExit(f"素材目錄裡有 {len(r)} 個 {p.name}，請給完整路徑")
+        p = Path(r[0]["path"])
+    import pano
+
+    if not p.is_file():
+        raise SystemExit(f"找不到 {p}")
+    if not pano.is_pano(p):
+        raise SystemExit(f"{p.name} 不是 360 檔：X5 給 LRV_*.lrv 或 VID_*.insv，其他相機給寬高 2:1 的全景影片")
+    return p
+
+
 def lrv(name):
-    """任一種 360 檔名 → 同一段的 LRV 路徑"""
+    """X5 的任一種 360 檔名 → 同一段的 LRV 路徑"""
     p = Path(name).expanduser()
     k = p.stem.split("_")  # LRV_日期_時間_01_編號／VID_日期_時間_00_編號
     if len(k) != 5 or k[0] not in ("LRV", "VID"):
@@ -42,7 +61,7 @@ def finish(base, out, n):
 def draft(p, a, n, out):
     e = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-n", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "540x960", "-r", "30", "-i", "pipe:0", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-crf", "20", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", out], stdin=subprocess.PIPE)
     k = 0
-    for f in cm.x5_frames(p, 30, a.t0, a.sec + 0.1, 540, 960, smooth_s=1.5 if a.look else 0.7, person=0.35, look=a.look):
+    for f in cm.frames360(p, 30, a.t0, a.sec + 0.1, 540, 960, smooth_s=1.5 if a.look else 0.7, person=0.35, look=a.look):
         if k < n:
             e.stdin.write(f.tobytes())
             k += 1
@@ -67,7 +86,7 @@ def main():
         raise SystemExit("視角要在 30 到 172 度之間")
     if a.out.exists():
         raise SystemExit(f"{a.out} 已存在，請換名稱")
-    p, n = lrv(a.file), round(a.sec * 30)
+    p, n = source(a.file), round(a.sec * 30)
     total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)], capture_output=True, text=True, check=True).stdout.split()[0])
     if n < 1 or a.t0 < 0 or a.t0 + a.sec > total:
         raise SystemExit(f"範圍超出影片（全長 {total:.1f} 秒）")
@@ -78,7 +97,11 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / "out.mov"
         try:
-            rd.x5({"path": str(p), "t0": a.t0, "dur": a.sec, "total": total, "look": a.look, "view": dict(zip(("yaw", "tilt", "hfov"), a.frame, strict=True)) if a.frame else None}, n, base, tmp)
+            r = {"path": str(p), "t0": a.t0, "dur": a.sec, "total": total, "look": a.look, "view": dict(zip(("yaw", "tilt", "hfov"), a.frame, strict=True)) if a.frame else None}
+            if cm.kind360(p) == "x5":
+                rd.x5(r, n, base, tmp)
+            else:
+                rd.pano(r, n, base)
         except subprocess.CalledProcessError as e:
             raise SystemExit(f"{p.name} 剪輯失敗：\n{e.stderr}") from e
         done = Path(tmp) / "done.mov"

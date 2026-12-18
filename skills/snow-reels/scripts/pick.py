@@ -1,7 +1,7 @@
 """依規則從候選清單挑片，輸出 plan.json（可重跑、可鎖定）
 
-  pick.py plan.json [--max360 3] [--since 2026-12-01] [--until …] [--lock 槽位=編號 …] [--ban 編號 …] [--only 編號 …] [--picks picks.json [--order 編號 …]]
-規則：360 最多 max360 段且不相鄰；同一天不相鄰；同一支影片只用一次；跌倒排除；jump 槽優先放跳躍。
+  pick.py plan.json [--max360 3|不限] [--since 2026-12-01] [--until …] [--lock 槽位=編號 …] [--ban 編號 …] [--only 編號 …] [--picks picks.json [--order 編號 …]]
+規則：360 最多 max360 段（設定成 null 或 --max360 不限 就沒有上限）且不相鄰；同一天不相鄰；同一支影片只用一次；跌倒排除；jump 槽優先放跳躍。
 --picks：只用使用者在挑片頁標「想要」的，照選好的起訖和 360 取景；標「當開場」的放第一格。
 --order：不套 template，每段長度就是選的長度，照給的順序排；還沒有音樂時用這個。
 """
@@ -78,8 +78,9 @@ def choose(rows, slots, a):
         near = [out[j] for j in (i - 1, i + 1) if 0 <= j < len(slots) and out[j]]
         if any(o and o["path"] == r["path"] for o in out):
             return False
-        if r["kind"] == "x5" and (sum(bool(o) and o["kind"] == "x5" for o in out) >= a.max360 or any(o["kind"] == "x5" for o in near)):
-            return False  # 360 的上限與不相鄰永不放寬
+        n360 = sum(bool(o) and cm.is360(o) for o in out)
+        if cm.is360(r) and ((a.max360 is not None and n360 >= a.max360) or any(cm.is360(o) for o in near)):
+            return False  # 360 的上限（有設的話）與不相鄰永不放寬
         return relax or not any(o["day"] and o["day"] == r["day"] for o in near)
 
     order = sorted((i for i in range(len(slots)) if not out[i]), key=lambda i: (slots[i]["type"] != "jump", -slots[i]["frames"]))
@@ -108,8 +109,8 @@ def as_chosen(rows, order, max360):
     if len(set(order)) != len(order) or set(order) != set(by):
         raise SystemExit(f"--order 要剛好是想要的每一段：{sorted(by)}")
     out = [by[i] for i in order]
-    why = [f"槽 {i}：和前一段都是 360" for i in range(1, len(out)) if out[i]["kind"] == out[i - 1]["kind"] == "x5"]
-    if sum(r["kind"] == "x5" for r in out) > max360:
+    why = [f"槽 {i}：和前一段都是 360" for i in range(1, len(out)) if cm.is360(out[i]) and cm.is360(out[i - 1])]
+    if max360 is not None and sum(cm.is360(r) for r in out) > max360:
         why.append(f"360 超過 {max360} 段")
     return [{"frames": round(r["dur"] * 30), "type": r["type"]} for r in out], out, why
 
@@ -123,7 +124,7 @@ def main():
     q = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     q.add_argument("plan")
     q.add_argument("--template", default=str(cm.HERE / "template.json"))
-    q.add_argument("--max360", type=int, default=cm.CFG["max360"])
+    q.add_argument("--max360", type=cm.limit, default=cm.CFG["max360"], help="數字，或「不限」")
     q.add_argument("--since")
     q.add_argument("--until")
     q.add_argument("--lock", type=pair, nargs="*", default=[])
@@ -143,12 +144,12 @@ def main():
         out, why = choose(rows, slots, a)
     plan = []
     for i, (s, r) in enumerate(zip(slots, out, strict=True)):
-        print(f"{i:2d} {s['frames']:3d}格 {s['type']:7s} " + (f"#{r['id']:<4d} {'360 ' if r['kind'] == 'x5' else '手機'} {r['day']} {r['score']:.2f} {Path(r['path']).name} @{r['t0']:.1f}s" if r else "—"))
+        print(f"{i:2d} {s['frames']:3d}格 {s['type']:7s} " + (f"#{r['id']:<4d} {'360 ' if cm.is360(r) else '手機'} {r['day']} {r['score']:.2f} {Path(r['path']).name} @{r['t0']:.1f}s" if r else "—"))
         plan.append({"slot": i, **s, "cand": r})
         if a.picks and r and s["frames"] / 30 > r["dur"] + 0.05:
             why.append(f"槽 {i}：要 {s['frames'] / 30:.1f} 秒，使用者只選了 {r['dur']:.1f} 秒，會超出選的範圍")
     used = [r for r in out if r]
-    print(f"360 {sum(r['kind'] == 'x5' for r in used)}/{a.max360} 段、手機 {sum(r['kind'] == 'phone' for r in used)} 段、跳躍 {sum(r['type'] == 'jump' for r in used)} 段")
+    print(f"360 {sum(cm.is360(r) for r in used)}/{'不限' if a.max360 is None else a.max360} 段、手機 {sum(r['kind'] == 'phone' for r in used)} 段、跳躍 {sum(r['type'] == 'jump' for r in used)} 段")
     for w in why:
         print("注意", w)
     Path(a.plan).write_text(json.dumps(plan, ensure_ascii=False, indent=1))

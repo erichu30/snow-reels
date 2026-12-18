@@ -6,7 +6,7 @@
   scan.py approve 編號…             手動允許掃描（check 判成 unsure／notski 但使用者說要用的）
   scan.py skip 編號…                永遠不打開
   scan.py seed 檔案.json            把已人工確認過的清單直接設為 approved
-  scan.py x5 [資料夾…]              登記 360 的低畫質檔 LRV（只限滑雪資料夾）
+  scan.py 360 [資料夾…]             登記 360 影片（只限設定的滑雪資料夾）：X5 登記低畫質檔 LRV，其他相機登記 App 匯出的全景影片
   scan.py run [--limit N]           掃描 approved 的檔案，可中斷續跑
 """
 import argparse
@@ -142,7 +142,7 @@ def cmd_list(c, a):
         if s in sizes:
             st = "dup"
         elif "FixFrame" in cam or "insta360" in cam.lower():
-            st = "export"  # X5 原檔會另外登記；不可算成「別人拍的」
+            st = "export"  # Insta360 App 剪好的影片；360 原檔另外登記，不可算成「別人拍的」
         elif dur < cm.WIN:
             st = "short"
         elif is_live(r, dur):
@@ -223,22 +223,42 @@ def cmd_seed(c, a):
     print(dict(n), "找不到檔案", sum(not Path(p).is_file() for p in ps))
 
 
-def cmd_x5(c, a):
-    ok = [p.resolve() for p in cm.roots("x5_roots")]
+def cmd_360(c, a):
+    """登記 360 影片。X5：只登記低畫質檔 LRV（原始檔 .insv 要放同一層，正式輸出才讀）；其他相機：寬高 2:1 的全景影片"""
+    if not cm.CFG["360_roots"]:
+        print("沒有設定 360 影片的資料夾，略過這一步。有 360 影片的話先跑 start.py init --360 資料夾（見 references/setup.md）")
+        return
+    ok = [p.resolve() for p in cm.roots("360_roots")]
     roots = [Path(p).expanduser().resolve() for p in a.args] or ok
+    cam = cm.CAMS360[cm.CFG["cam360"]]["name"]
     for d in roots:
         if not any(d == k or k in d.parents for k in ok):
-            raise SystemExit(f"{d} 不在設定的 x5_roots；確認是滑雪資料夾後先加進設定")
+            raise SystemExit(f"{d} 不在設定的 360 資料夾（360_roots）；確認是滑雪資料夾後先加進設定")
         if not d.is_dir():
             raise SystemExit(f"找不到 {d}（外接硬碟或 NAS 沒連上？）")
-        if not any(d.glob("LRV_*.lrv")):
-            print(f"注意：{d} 裡沒有 LRV_*.lrv；x5_roots 要填直接放著這些檔案的資料夾")
-    fs = fresh(c, [f for d in roots for f in sorted(d.glob("LRV_*.lrv"))])
+    if cm.CFG["cam360"] == "x5":
+        for d in roots:
+            if not any(d.glob("LRV_*.lrv")):
+                print(f"注意：{d} 裡沒有 LRV_*.lrv；X5 要填直接放著 .insv 和 .lrv 的那一層")
+        fs = fresh(c, [f for d in roots for f in sorted(d.glob("LRV_*.lrv"))])
+        for f in fs:
+            n = f.name.split("_")[1]
+            put(c, str(f), f.stat().st_size, "x5", f"{n[:4]}-{n[4:6]}-{n[6:8]}", 0, 0, "approved", None, None, cam)
+        c.commit()
+        print("登記 360", len(fs))
+        return
+    import pano
+
+    vs = fresh(c, [f for d in roots for f in sorted(videos(d))])
+    fs = [f for f in vs if pano.is_pano(f)]
+    info = {r["SourceFile"]: r for r in meta([str(f) for f in fs])}
     for f in fs:
-        n = f.name.split("_")[1]
-        put(c, str(f), f.stat().st_size, "x5", f"{n[:4]}-{n[4:6]}-{n[6:8]}", 0, 0, "approved", None, None, "Insta360 X5")
+        r = info.get(str(f), {})
+        put(c, str(f), f.stat().st_size, "pano", day_of(r), float(r.get("Duration") or 0), 0, "approved", None, None, f"{r.get('Make') or ''} {r.get('Model') or ''}".strip() or cam)
     c.commit()
-    print("登記 360", len(fs))
+    print("登記 360 全景影片", len(fs), f"（另有 {len(vs) - len(fs)} 支不是寬高 2:1 的全景，不登記）" if len(vs) > len(fs) else "")
+    if vs and not fs:
+        print("注意：沒有找到全景影片。要用相機 App 匯出「360 全景影片」（寬高 2:1），不是已經剪成一般畫面的影片")
 
 
 def best(ws, dur):
@@ -280,6 +300,10 @@ def run(kind, p):
             out = [w for w in best(cm.windows(m, **low), dur) if not ski or w["snow"] >= 0.12 or still_ski(p, w["t"])]
             out = out or [w for w in best(cm.scenery(m, **low), dur) if not ski or still_ski(p, w["t"])][:1]
             return p, dur, hlg, "ok", out or ([middle(m, dur)] if ski else [])
+        if kind == "pano":  # 其他 360 相機：沒有陀螺儀，跳躍偵測不到
+            m = cm.analyse(model(), cm.frames360(p, cm.RATE))
+            out = best(cm.windows(m, board_needed=False), dur)
+            return p, dur, hlg, "ok", out or best(cm.scenery(m), dur)[:1]
         import imu
         import reframe as rf
 
@@ -319,7 +343,7 @@ def cmd_run(c, a):
 
 def main():
     q = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    q.add_argument("cmd", choices=["list", "show", "check", "approve", "skip", "seed", "x5", "run"])
+    q.add_argument("cmd", choices=["list", "show", "check", "approve", "skip", "seed", "360", "x5", "run"], help="x5 是 360 的舊名")
     q.add_argument("args", nargs="*")
     q.add_argument("--limit", type=int)
     q.add_argument("--jobs", type=int, default=3)
@@ -327,7 +351,7 @@ def main():
     need = {"list": 2, "approve": 1, "skip": 1, "seed": 1}.get(a.cmd, 0)
     if len(a.args) < need:
         q.error(f"{a.cmd} 參數不足")
-    {"list": cmd_list, "show": cmd_show, "check": cmd_check, "approve": cmd_mark, "skip": cmd_mark, "seed": cmd_seed, "x5": cmd_x5, "run": cmd_run}[a.cmd](cm.db(), a)
+    {"list": cmd_list, "show": cmd_show, "check": cmd_check, "approve": cmd_mark, "skip": cmd_mark, "seed": cmd_seed, "360": cmd_360, "x5": cmd_360, "run": cmd_run}[a.cmd](cm.db(), a)
 
 
 if __name__ == "__main__":

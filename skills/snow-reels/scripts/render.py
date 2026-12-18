@@ -57,7 +57,7 @@ def phone(r, n, out, gain):
 
 
 def x5(r, n, out, tmp):
-    """追蹤人物 → 校正陀螺儀時間差 → 從原始 .insv 拼接；每段一個獨立工作目錄
+    """Insta360 X5：追蹤人物 → 校正陀螺儀時間差 → 從原始 .insv 拼接；每段一個獨立工作目錄
 
     r["look"] = (方位, 仰角)：不追人，鏡頭轉開拍風景（同 clips.py 的 --look）；r["view"] 可另給取景"""
     lrv = Path(r["path"])
@@ -88,6 +88,14 @@ def x5(r, n, out, tmp):
     ff("-i", d / "out/seg01.mp4", "-i", d / "out/seg01.wav", "-vf", f"tpad=stop_mode=clone:stop=3,trim=end_frame={n}", "-c:v", "libx264", "-crf", "8", "-c:a", "pcm_s16le", out)
 
 
+def pano(r, n, out):
+    """其他 360 相機的全景影片：追蹤人物後直接取景，不用拼接，比 X5 快很多"""
+    import pano as pn
+
+    f = pn.info(r["path"])[2]
+    pn.render(r, n, out, start(r, n / (f if 23 <= f <= 25.5 else 30)))
+
+
 def has_audio(p):
     return bool(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(p)], capture_output=True, text=True, check=True).stdout.strip())
 
@@ -113,6 +121,8 @@ def main():
             base = tmp / f"b{i:02d}.mov"
             if r["kind"] == "x5":
                 x5(r, n, base, tmp)
+            elif r["kind"] == "pano":
+                pano(r, n, base)
             else:
                 phone(r, n, base, 1)
             fs = list(cm.raw(base, "fps=4", W, H))

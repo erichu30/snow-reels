@@ -2,6 +2,8 @@
 
   uv run --no-project --with-requirements deps.txt --with pytest pytest -q test_rules.py
 """
+import argparse
+import itertools
 import json
 import random
 from argparse import Namespace
@@ -40,7 +42,7 @@ def test_rules_hold(seed):
     assert sum(r["kind"] == "x5" for r in out) <= 3
     assert len({r["path"] for r in out}) == len(out)
     assert out[11]["type"] == "jump"
-    assert not any(a["kind"] == b["kind"] == "x5" for a, b in zip(out, out[1:], strict=False))
+    assert not any(a["kind"] == b["kind"] == "x5" for a, b in itertools.pairwise(out))
 
 
 def test_opening_is_not_scenery():
@@ -129,3 +131,25 @@ def test_live_photo_is_not_a_video():
     assert scan.is_live({"ContentIdentifier": "X"}, 2.9)
     assert not scan.is_live({"ContentIdentifier": "X"}, 12)
     assert not scan.is_live({}, 2.9)
+
+
+def test_max360_no_limit():
+    """--max360 不限：360 可以超過 3 段，但仍然不相鄰；設定值 null 也一樣"""
+    import common as cm
+    assert cm.limit("不限") is None and cm.limit("none") is None and cm.limit("5") == 5
+    for bad in ("0", "-1", "abc"):
+        try:
+            cm.limit(bad)
+        except argparse.ArgumentTypeError:
+            continue
+        raise AssertionError(bad)
+    for seed in range(10):
+        out, _ = pick.choose(pick.score(pool(seed)), SLOTS, args(max360=None))
+        assert None not in out
+        assert sum(r["kind"] == "x5" for r in out) > 3
+        assert not any(a["kind"] == b["kind"] == "x5" for a, b in itertools.pairwise(out))
+    rows = [r | {"dur": 3.0} for r in pool()[:10]]  # 5 段 360
+    ids = [r["id"] for r in rows]
+    assert any("超過" in w for w in pick.as_chosen(rows, ids, 3)[2])
+    assert not any("超過" in w for w in pick.as_chosen(rows, ids, None)[2])
+
