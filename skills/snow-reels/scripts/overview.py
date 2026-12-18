@@ -74,7 +74,7 @@ def final(data, docs):
 
 
 def load(a):
-    rows = [dict(r) for r in cm.db().execute("select c.*, f.hlg, f.dur as total from cands c join files f using(path) where f.status='ok' order by c.id")]
+    rows = [dict(r) for r in cm.db().execute("select c.*, f.hlg, f.dur as total from cands c join files f using(path) where f.status='ok' and c.type!='theme' order by c.id")]
     rows = [r for r in rows if not cm.excluded(r["path"])]
     if (a.since or a.until) and (n := sum(not r["day"] for r in rows)):
         print(f"注意：{n} 段沒有拍攝日期，限定日期時不會列出來")

@@ -42,7 +42,7 @@ def picked(rows, P):
 
 
 def load(c, a):
-    rows = [dict(r) for r in c.execute("select c.*, f.hlg, f.dur as total from cands c join files f using(path) where f.status='ok' order by c.id")]
+    rows = [dict(r) for r in c.execute("select c.*, f.hlg, f.dur as total from cands c join files f using(path) where f.status='ok' or (c.type='theme' and f.status!='skip') order by c.id")]
     me = (cm.CFG["outfit"] or {}).get("me_min", 0)  # 沒設定穿著就不認人
     lock = set(a.lock.values())
     if a.picks:
@@ -53,6 +53,8 @@ def load(c, a):
         if r["id"] in lock and r["id"] not in a.ban:
             keep.append(r)
             continue
+        if r["type"] == "theme":
+            continue  # 照主題挑的候選只在使用者指定時用
         if r["id"] in a.ban or r["fall"] or (a.only and r["id"] not in a.only and r["type"] != "scenery"):
             continue
         if (a.since and r["day"] < a.since) or (a.until and r["day"] > a.until):

@@ -172,7 +172,7 @@ def poster(mp4, t, kind, jpg):
 def entry(r, info, note):
     a = round(info["a"], 3)
     lo = max(0.0, r["t0"] - a)
-    return {"id": f"C{r['id']}", "k": "360" if cm.is360(r) else "手機", "y": {"jump": "跳躍", "scenery": "雪景"}.get(r["type"], "滑行"), "d": r["day"], "m": note, "me": r["kind"] == "x5" or r["type"] == "scenery" or bool(cm.CFG["outfit"]) and r["me"] >= cm.CFG["outfit"]["me_min"], "a": a, "dur": round(info["dur"], 2), "total": round(r["total"], 1), "in": round(lo, 1), "out": round(min(info["dur"], lo + r["dur"]), 1), "pitch": info["pitch"], "marks": info["marks"], "el": info["el"]}
+    return {"id": f"C{r['id']}", "k": "360" if cm.is360(r) else "手機", "y": {"jump": "跳躍", "scenery": "雪景", "theme": "主題"}.get(r["type"], "滑行"), "d": r["day"], "m": note, "me": r["kind"] == "x5" or r["type"] == "scenery" or bool(cm.CFG["outfit"]) and r["me"] >= cm.CFG["outfit"]["me_min"], "a": a, "dur": round(info["dur"], 2), "total": round(r["total"], 1), "in": round(lo, 1), "out": round(min(info["dur"], lo + r["dur"]), 1), "pitch": info["pitch"], "marks": info["marks"], "el": info["el"]}
 
 
 def rows_of(a):
