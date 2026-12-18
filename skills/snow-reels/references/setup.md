@@ -1,0 +1,83 @@
+# 第一次設定
+
+需要 **Apple 晶片的 Mac** 和 **Edits**（Instagram 的免費剪輯 App，Mac 版）。AI 助手不限哪一家，但要能執行終端機指令、能看圖片、能連 MCP。
+
+以下 `start.py …` 的完整指令寫法見 SKILL.md。每一步都先告訴使用者要做什麼；安裝軟體、下載檔案前先得到同意。
+
+## 1. 裝好需要的軟體
+
+**不要假設使用者有 Homebrew**，先查：`command -v brew uv ffmpeg exiftool`（也看 `/opt/homebrew/bin/brew`）。缺什麼就照下表，一次告訴使用者要裝哪些、從哪裡來、要不要密碼，得到同意才裝。
+
+| 缺的 | 有 Homebrew | 沒有 Homebrew |
+|---|---|---|
+| uv | `brew install uv` | 官方安裝程式，不用密碼，AI 可以代跑：`curl -LsSf https://astral.sh/uv/install.sh \| sh`，裝在 `~/.local/bin`，同一個終端機要用完整路徑或重開 |
+| ffmpeg、ffprobe | `brew install ffmpeg` | ffmpeg 官方沒有給 Apple 晶片直接用的版本，請使用者先裝 Homebrew（下面） |
+| exiftool | `brew install exiftool` | 同上；或到 https://exiftool.org 下載 macOS 安裝檔（.pkg），雙擊安裝 |
+
+**裝 Homebrew 要由使用者自己做**：它會要 Mac 的登入密碼，AI 不能代輸入。可以用 `open https://brew.sh` 幫使用者打開官網，請使用者把首頁那一行安裝指令貼到**自己的終端機**（「應用程式 → 工具程式 → 終端機」）執行，照畫面按 Enter、輸入密碼，約 5–10 分鐘。最後畫面若出現「Next steps」的兩三行指令，也要照貼，不然找不到 `brew`。裝好告訴 AI，再繼續。
+
+接著 `start.py check` 會逐項列出還缺什麼和怎麼修。第一次執行會下載約 1GB 的 Python 套件，先告訴使用者。`start.py model` 下載人物偵測模型（5.4MB，Ultralytics YOLO11n，AGPL-3.0 授權）。
+
+## 2. 裝 Edits，接到 AI 助手
+
+**一定要有 Edits**（Instagram 的免費剪輯 App，Mac 版要 Apple 晶片）：配樂、拍點、匯出、發布都靠它，快閃版也要靠它取拍點。
+
+**沒裝**：用 `open https://edits.instagram.com/desktop/` 幫使用者打開官方下載頁，請使用者按下載、把 Edits 拖進「應用程式」，打開後照畫面完成設定。使用者要 AI 代為下載時，只從這個官方頁面下載，先說明檔名和大小、得到同意；第一次打開和登入仍由使用者自己做。
+
+**接到 AI 助手**：這幾步要使用者自己按，AI 照這段一步一步提示，每步等使用者說好了再往下：
+
+1. 打開 Edits 的**設定**（Mac App 通常可以按 `⌘,`；找不到就請使用者描述畫面，或截圖給你看）。
+2. 找到 **Automation**，打開 **Enable Automation Server**。
+3. 同一頁有給 Claude Code、Codex 的安裝指令，按**複製**，貼到**使用者自己的終端機**執行。
+4. 重開 AI 助手（Claude Code 要結束再重開），回來跟 AI 說「接好了」。
+
+- 其他助手：在它的 MCP 設定新增一個 HTTP 伺服器，網址和 Access token 都在同一頁，以 `Authorization: Bearer …` 標頭傳送。
+- **Access token 等於密碼**：由使用者自己貼進設定，不要請使用者貼到對話裡，也不要寫進個人設定檔。
+- 接好後 AI 查一次專案清單（`projects`），有回應就成功。沒回應依序確認：Edits 有開著、Automation 有打開、AI 助手有重開。
+- 之後每次用，Edits 都要開著。
+
+## 3. 問使用者，寫進設定
+
+一次問完，不要猜：
+
+| 問題 | 指令 |
+|---|---|
+| 手機影片放在哪個資料夾？（先從「照片」App 匯出**未修改的原始檔**，或用 NAS、外接硬碟上的備份） | `start.py init --phone 資料夾 …` |
+| 有 Insta360 的 360 影片嗎？放在哪？（`.insv` 和 `.lrv` 都要；填直接放著這些檔案的那一層） | `start.py init --x5 資料夾 …` |
+| 照片放在哪？快閃版才用到，和手機影片同一個資料夾就不用填 | `start.py init --photos 資料夾 …` |
+| 去了哪些雪場？（查出緯度、經度，念給使用者確認） | `start.py init --resort 名稱 緯度 經度 15`，一個雪場執行一次 |
+| 哪些資料夾或檔名絕對不能打開？ | `start.py init --exclude 字串 …` |
+| 剪片的資料要放哪裡？預設 `~/snow-reels` | `start.py init --data 資料夾` |
+
+`--phone`、`--x5`、`--photos`、`--exclude` 每次都要給完整清單，會取代舊的。設定存在 `~/.config/snow-reels/config.json`，只在這台 Mac。
+
+**雪衣顏色**：請使用者給 2–5 張看得到全身、穿這季雪衣的照片，最好沒背背包 → `start.py outfit 照片…`，**打開檢查圖看**框和色塊對不對。換雪衣要重跑。穿黑、白、灰的很難分辨，可以不設定，改成挑片時由人看。
+
+## 4. 問剪輯偏好
+
+把下面的選項給使用者勾，寫成 `~/.config/snow-reels/偏好.md`（一個項目一行，寫明是使用者選的）。沒選的就不要寫，也不要替使用者決定。
+
+| 項目 | 可以選 |
+|---|---|
+| 開頭 | 有衝擊力的動作／風景慢慢帶入／每支再決定 |
+| 結尾 | 最後一個畫面停久／跟著節奏俐落收掉 |
+| 跳躍 | 落地乾淨才用／有氣氛就好，落地不完美也可以 |
+| 視角 | 優先別人低角度跟拍／優先自拍的 360／混著用 |
+| 360 段數 | 最多幾段（預設 3；改了要一起跑 `start.py init --max360 數字`） |
+| 360 構圖 | 開闊，人小、天空山景多（預設）／人物大一點（把 `config.json` 的 `frame360.scale` 改成 1） |
+| 太暗或太糊 | 換手機拍的／有氣氛就留 |
+| 色調 | 每支都並排給我選／固定用某一種 |
+| 交片 | 要不要先看草稿；正式匯出的畫質 |
+
+其他只跟這位使用者有關的事（素材的特殊放法、常見的誤判）寫進同資料夾的 `個人補充.md`。
+
+## 5. 先試一小段
+
+`scan.py list` 列一個月 → `scan.py check` → `scan.py run --limit 5` → 打開看過再放大。360 先用 `cut360.py … --draft` 出一段 3 秒草稿，看地平線平不平、人在不在中間。
+
+## 已測過和沒測過的
+
+- 測過：macOS 27、Apple 晶片、一台 Insta360 X5、iPhone 影片（含 HDR）。
+- **別台 X5**：`x5/lens.npy` 是那一台的鏡頭校正值，每台可能差一點。正式輸出後放大看兩顆鏡頭交接的地方，有明顯斷線就告訴使用者，這一版還沒有簡單的重新校正方式。
+- **其他 360 相機**（X4、X3、GoPro Max…）沒測過，不保證能用。
+- 沒有 360 影片、只用手機影片的流程也沒有完整跑過。

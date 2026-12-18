@@ -2,7 +2,7 @@
 
   start.py check
       逐項檢查並說明怎麼修；不改任何東西
-  start.py init [--phone 資料夾…] [--x5 資料夾…] [--resort 名稱 緯度 經度 [公里]] [--exclude 字串…]
+  start.py init [--phone 資料夾…] [--x5 資料夾…] [--photos 資料夾…] [--resort 名稱 緯度 經度 [公里]] [--exclude 字串…]
                 [--data 資料夾] [--movies 資料夾] [--name 名字…] [--max360 3]
       寫入個人設定；只改有給的項目。--resort 一次一個，重複執行可加多個；同名會取代
   start.py outfit 照片…
@@ -27,6 +27,8 @@ import common as cm
 URL = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt"
 SHA = "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
 PORT = 19501
+EDITS = "https://edits.instagram.com/desktop/"
+BREW = "這台沒有 Homebrew：請使用者自己打開 https://brew.sh ，把首頁的安裝指令貼到自己的終端機執行（會要 Mac 的登入密碼），裝好後 brew install ffmpeg exiftool。詳見 references/setup.md 第 1 節"
 
 
 def own():
@@ -60,18 +62,20 @@ def check(_):
 
     print("== 這台 Mac")
     line(sys.platform == "darwin" and platform.machine() == "arm64", "Apple 晶片的 Mac", "影片解碼和人物偵測只支援 Apple 晶片的 Mac")
-    for x in ("ffmpeg", "ffprobe", "exiftool", "uv"):
-        line(shutil.which(x), x, "brew install ffmpeg exiftool uv")
-    line(Path("/Applications/Edits.app").is_dir(), "Edits", "從 Instagram 官方安裝 Edits 的 Mac 版")
-    line(listening(PORT), f"Edits 的自動化服務（127.0.0.1:{PORT}）", "打開 Edits → 設定 → Automation → 開啟 Enable Automation Server，再依 references/setup.md 把它接到你的 AI 助手；改過連接埠就忽略這行", need=False)
-    line((cm.HERE.parents[1] / "color-style/scripts/grade.py").is_file(), "color-style skill", "要和 ski-reel 放在同一層資料夾")
+    brew = shutil.which("brew") or Path("/opt/homebrew/bin/brew").is_file()
+    for x in ("ffmpeg", "ffprobe", "exiftool"):
+        line(shutil.which(x), x, f"brew install {'exiftool' if x == 'exiftool' else 'ffmpeg'}" if brew else BREW)
+    line(Path("/Applications/Edits.app").is_dir() or Path("~/Applications/Edits.app").expanduser().is_dir(), "Edits", f"到官方網頁 {EDITS} 下載（免費），拖進「應用程式」資料夾，打開後照畫面完成設定")
+    line(listening(PORT), f"Edits 的自動化服務（127.0.0.1:{PORT}）", "Edits 沒開，或還沒開啟：Edits → 設定 → Automation → 開啟 Enable Automation Server，再照 references/setup.md 第 2 節接到 AI 助手；改過連接埠就忽略這行", need=False)
+    line((cm.HERE.parents[1] / "color-style/scripts/grade.py").is_file(), "color-style skill", "要和 snow-reels 放在同一層資料夾")
     line(Path(c["yolo"]).expanduser().is_file(), "人物偵測模型", "start.py model")
     print("== 個人設定")
     line(cm.CONFIG.is_file(), str(cm.CONFIG), "start.py init")
     line(c["phone_roots"] or c["x5_roots"], "素材資料夾", "start.py init --phone … 或 --x5 …")
-    for k in ("phone_roots", "x5_roots"):
-        for p in c[k]:
+    for k in ("phone_roots", "x5_roots", "photo_roots"):
+        for p in c.get(k, []):
             line(Path(p).expanduser().is_dir(), f"{k}：{p}", "外接硬碟或 NAS 沒連上，或路徑打錯")
+    line(c.get("photo_roots") or c["phone_roots"], "照片資料夾（快閃版用；沒設定就找手機影片的資料夾）", "start.py init --photos …", need=False)
     line(c["areas"], f"雪場 {len(c['areas'])} 個", "沒設定也能用，但有地點的手機影片會全部被略過。start.py init --resort …", need=False)
     line(c["outfit"], "雪衣顏色", "沒設定就不分辨是不是本人。start.py outfit 照片…", need=False)
     line((cm.CONFIG.parent / "偏好.md").is_file(), "剪輯偏好", "讓 AI 助手照 references/setup.md 問你並寫好", need=False)
@@ -93,7 +97,7 @@ def folder(p):
 
 def init(a):
     d = own()
-    for k, v in (("phone_roots", a.phone), ("x5_roots", a.x5)):
+    for k, v in (("phone_roots", a.phone), ("x5_roots", a.x5), ("photo_roots", a.photos)):
         if v is not None:
             d[k] = [folder(p) for p in v]
     for p in d.get("x5_roots", []) if a.x5 else []:
@@ -241,7 +245,7 @@ def main():
     s.add_parser("check")
     s.add_parser("model")
     p = s.add_parser("init")
-    for k in ("phone", "x5", "exclude", "name", "resort"):
+    for k in ("phone", "x5", "photos", "exclude", "name", "resort"):
         p.add_argument(f"--{k}", nargs="*")
     p.add_argument("--data")
     p.add_argument("--movies")

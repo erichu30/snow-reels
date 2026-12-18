@@ -1,22 +1,22 @@
 ---
-name: ski-reel
-description: Use when 使用者要從手機影片或 Insta360 的 360 影片挑片段、剪滑雪 Reel 或短片、換片段、找跳躍畫面、調整 360 自拍和別人拍的比例、卡點，或問「這週／這季的素材可以剪什麼」，以及第一次安裝、設定或檢查 ski-reel。只要會讀 Insta360 的 360 影片（.insv／.lrv）剪出畫面就用，哪怕只剪一段、只轉成直式，或使用者抱怨手上的接縫、自拍棒、兩顆鏡頭的接合點。只要調色不剪片時用 color-style。
+name: snow-reels
+description: Use when 使用者要從手機影片或 Insta360 的 360 影片挑片段、剪滑雪 Reel 或短片、換片段、找跳躍畫面、調整 360 自拍和別人拍的比例、卡點，或要做照片和影片跟著拍點快切的快閃版，或問「這週／這季的素材可以剪什麼」，以及第一次安裝、設定或檢查 snow-reels（舊名 ski-reel）。只要會讀 Insta360 的 360 影片（.insv／.lrv）剪出畫面就用，哪怕只剪一段、只轉成直式，或使用者抱怨手上的接縫、自拍棒、兩顆鏡頭的接合點。只要調色不剪片時用 color-style。
 compatibility: 需要 Apple 晶片的 Mac 和 Edits（Mac 版）。不限定 AI 助手，但要能執行終端機指令、看圖片、連 MCP。
 ---
 
-# ski-reel：滑雪 Reel 選片與輸出
+# snow-reels：滑雪 Reel 選片與輸出
 
 手機和 360 進同一份候選清單、用同一套評分。**使用者看短片做決定，不是由你決定成片。**
 
 ## 先讀個人設定
 
-1. `~/.config/ski-reel/config.json` 不存在 → 這是第一次用，照 [references/setup.md](references/setup.md) 設定，不要自己猜路徑。
-2. 有 `~/.config/ski-reel/偏好.md` 就讀，**每支都照做**。和這份的建議衝突時以偏好為準，但下面寫「不可」的仍然有效。
-3. 有 `~/.config/ski-reel/個人補充.md` 就讀，裡面是這位使用者的素材放法和已知誤判。
+1. `~/.config/snow-reels/config.json` 不存在：先看有沒有舊名的 `~/.config/ski-reel/`，有就問使用者後把資料夾改名成 `snow-reels`；都沒有才是第一次用，照 [references/setup.md](references/setup.md) 設定，不要自己猜路徑。
+2. 有 `~/.config/snow-reels/偏好.md` 就讀，**每支都照做**。和這份的建議衝突時以偏好為準，但下面寫「不可」的仍然有效。
+3. 有 `~/.config/snow-reels/個人補充.md` 就讀，裡面是這位使用者的素材放法和已知誤判。
 
 新的個人設定和偏好只寫進那個資料夾，**不要寫進 skill**：skill 會被更新蓋掉，也會分享給別人。
 
-其他文件：資料放哪裡見 [references/files.md](references/files.md)；挑片網頁見 [references/pick-page.md](references/pick-page.md)。
+其他文件：資料放哪裡見 [references/files.md](references/files.md)；挑片網頁見 [references/pick-page.md](references/pick-page.md)；快閃版見 [references/flash.md](references/flash.md)。
 
 ## 執行程式
 
@@ -74,6 +74,8 @@ S="這個 skill 的資料夾"; uv run --no-project --python 3.13 --with-requirem
 
 只想剪一段、不走整個流程時，直接用 `cut360.py`（360）或 `clips.py`／`render.py`。
 
+**快閃版**（使用者說快閃、照片跟影片一起卡點、一拍好幾個畫面，或給的參考 Reel 是這種）：先選歌再排素材，照片也能用，改走 [references/flash.md](references/flash.md)。
+
 ## 360 的取景
 
 - **自動套用**：360 的人物縮到原本的 8 成、放在畫面 60% 高度，天空和山變多、地平線變平。設定在 `config.json` 的 `frame360`，預覽和正式輸出相同。
@@ -107,9 +109,9 @@ S="這個 skill 的資料夾"; uv run --no-project --python 3.13 --with-requirem
 
 ## Edits
 
-透過 Edits 的 MCP 操作，Edits 要開著。工具名稱在不同助手裡前綴不同，這裡只寫後半段。連不上就照 [setup.md](references/setup.md) 第 2 節；Edits 要求 token 時請使用者自己更新設定，不要叫使用者貼到對話裡。
+**一定要有 Edits**，透過它的 MCP 操作，Edits 要開著。工具名稱在不同助手裡前綴不同，這裡只寫後半段。連不上就照 [setup.md](references/setup.md) 第 2 節；Edits 要求 token 時請使用者自己更新設定，不要叫使用者貼到對話裡。
 
-- 素材放 `~/Movies/ski-reels_名稱/`，之後不可搬動，專案直接讀原檔。
+- 素材放 `~/Movies/snow-reels_名稱/`，之後不可搬動，專案直接讀原檔。
 - 複製專案（`duplicateProject`）要先回首頁。Edits 的工具會隨畫面切換，找不到就回首頁再查一次工具清單；`replaceElementMedia` 會把 `sourceInPoint` 歸零，所以片段檔要從 0 開始就是正確內容。
 - 音樂由使用者選。拍點用 `beatMarkers`，換歌就依拍點改一份 template（格數，30fps），再 `pick.py --template`。
 - 現有專案只複製，不可覆蓋。

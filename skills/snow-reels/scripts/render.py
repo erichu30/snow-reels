@@ -1,7 +1,7 @@
 """依 plan.json 輸出調色後的高畫質片段，並串成無音樂的預覽
 
   render.py plan.json 名稱 --look 風格名 [--dusk 13 14]
-輸出：~/Movies/ski-reels_名稱/NN.mp4（每段尾端多 6 格供 Edits 使用）與 _joined.mp4
+輸出：~/Movies/snow-reels_名稱/NN.mp4（每段尾端多 6 格供 Edits 使用）與 _joined.mp4
 """
 import argparse
 import json
@@ -102,7 +102,7 @@ def main():
     plan, look = json.loads(Path(a.plan).read_text()), grade.load(a.look)
     if any(not s["cand"] for s in plan):
         raise SystemExit("plan 有空槽")
-    out = Path(cm.CFG["movies"]).expanduser() / f"ski-reels_{a.name}"
+    out = Path(cm.CFG["movies"]).expanduser() / f"snow-reels_{a.name}"
     if out.exists():
         raise SystemExit(f"{out} 已存在；Edits 專案會直接讀裡面的檔案，請換名稱")
     out.parent.mkdir(parents=True, exist_ok=True)  # 先確認寫得進去，不要跑完幾分鐘才失敗

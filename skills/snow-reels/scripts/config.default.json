@@ -1,8 +1,9 @@
 {
-  "data": "~/ski-reels",
+  "data": "~/snow-reels",
   "movies": "~/Movies",
   "phone_roots": [],
   "x5_roots": [],
+  "photo_roots": [],
   "exclude": [],
   "areas": [],
   "outfit": null,

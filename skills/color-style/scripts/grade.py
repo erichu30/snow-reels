@@ -1,4 +1,4 @@
-"""調色核心：風格參數 → LUT → ffmpeg 濾鏡。ski-reel 也 import 這個檔"""
+"""調色核心：風格參數 → LUT → ffmpeg 濾鏡。snow-reels 也 import 這個檔"""
 import json
 import os
 from pathlib import Path

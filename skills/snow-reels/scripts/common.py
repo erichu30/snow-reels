@@ -11,7 +11,18 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "x5"))
-CONFIG = Path(os.environ.get("SKI_REEL_CONFIG") or "~/.config/ski-reel/config.json").expanduser()
+
+
+def _config():
+    """設定檔位置。舊名 ski-reel 的設定資料夾和環境變數還認得，新的優先"""
+    env = os.environ.get("SNOW_REELS_CONFIG") or os.environ.get("SKI_REEL_CONFIG")
+    if env:
+        return Path(env).expanduser()
+    new, old = Path("~/.config/snow-reels/config.json").expanduser(), Path("~/.config/ski-reel/config.json").expanduser()
+    return old if old.is_file() and not new.exists() else new
+
+
+CONFIG = _config()
 
 
 def settings():
@@ -52,7 +63,7 @@ def roots(key):
 
 
 def db():
-    p = Path(os.environ.get("SKI_REEL_DB") or CFG["catalog"]).expanduser()
+    p = Path(os.environ.get("SNOW_REELS_DB") or os.environ.get("SKI_REEL_DB") or CFG["catalog"]).expanduser()
     p.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(p)
     c.row_factory = sqlite3.Row
