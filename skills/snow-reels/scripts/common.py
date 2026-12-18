@@ -12,6 +12,12 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "x5"))
 
+# 沒有 Homebrew 時，ffmpeg、exiftool 用 pixi 裝在 ~/.pixi/bin（見 references/setup.md 第 1 節）。
+# 接在 PATH 最後：有 Homebrew 版就用 Homebrew 的；沒重開終端機也找得到
+_PIXI = Path.home() / ".pixi/bin"
+if _PIXI.is_dir() and str(_PIXI) not in os.environ.get("PATH", "").split(os.pathsep):
+    os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + str(_PIXI)
+
 
 def _config():
     """設定檔位置。舊名 ski-reel 的設定資料夾和環境變數還認得，新的優先"""

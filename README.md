@@ -8,7 +8,7 @@
 - **Edits**：Instagram 的免費剪輯 App（Mac 版，[官方下載頁](https://edits.instagram.com/desktop/)）。配樂、拍點、匯出都靠它，一定要裝。沒裝的話助手會帶你裝，也會一步一步教你把它接到助手
 - **一個 AI 助手**，要能在你的 Mac 上執行指令、看圖片、連 MCP，例如 Claude Code、Codex、Gemini CLI
 - 滑雪影片：手機拍的原始檔，或 Insta360 X5 的 `.insv` 和 `.lrv`（兩種都要）。快閃版也能用照片
-- ffmpeg、exiftool、uv：助手會檢查。沒有 Homebrew 的話，它會請你先到 [brew.sh](https://brew.sh) 照官網裝好（要輸入 Mac 的密碼，所以要你自己來）
+- ffmpeg、exiftool、uv：助手會檢查，缺了會問過你再幫你裝。有 Homebrew 就用它；沒有也不用另外裝，助手會用 pixi 裝在你的家目錄，不用輸入密碼（約下載 550MB）
 
 ## 安裝
 

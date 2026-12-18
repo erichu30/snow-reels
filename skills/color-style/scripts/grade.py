@@ -6,6 +6,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+# 沒有 Homebrew 時，ffmpeg、exiftool 用 pixi 裝在 ~/.pixi/bin（見 snow-reels 的 references/setup.md 第 1 節）。
+# 接在 PATH 最後：有 Homebrew 版就用 Homebrew 的；沒重開終端機也找得到
+_PIXI = Path.home() / ".pixi/bin"
+if _PIXI.is_dir() and str(_PIXI) not in os.environ.get("PATH", "").split(os.pathsep):
+    os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + str(_PIXI)
+
 STYLES = Path(__file__).resolve().parent.parent / "styles"  # 內建
 MINE = Path(os.environ.get("COLOR_STYLE_HOME") or "~/.config/color-style").expanduser() / "styles"  # 使用者自己存的；同名時用這裡的
 HLG = Path(__file__).with_name("hlg.cube")

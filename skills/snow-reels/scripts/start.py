@@ -28,7 +28,8 @@ URL = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
 SHA = "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
 PORT = 19501
 EDITS = "https://edits.instagram.com/desktop/"
-BREW = "這台沒有 Homebrew：請使用者自己打開 https://brew.sh ，把首頁的安裝指令貼到自己的終端機執行（會要 Mac 的登入密碼），裝好後 brew install ffmpeg exiftool。詳見 references/setup.md 第 1 節"
+PIXI = ('這台沒有 Homebrew，用 pixi 裝（不用密碼，AI 可以代跑，先問使用者）：curl -fsSL https://pixi.sh/install.sh | PIXI_NO_TELEMETRY=1 sh ，'
+        '再 ~/.pixi/bin/pixi global install "ffmpeg[build=gpl*]" exiftool 。詳見 references/setup.md 第 1 節')
 
 
 def own():
@@ -64,7 +65,12 @@ def check(_):
     line(sys.platform == "darwin" and platform.machine() == "arm64", "Apple 晶片的 Mac", "影片解碼和人物偵測只支援 Apple 晶片的 Mac")
     brew = shutil.which("brew") or Path("/opt/homebrew/bin/brew").is_file()
     for x in ("ffmpeg", "ffprobe", "exiftool"):
-        line(shutil.which(x), x, f"brew install {'exiftool' if x == 'exiftool' else 'ffmpeg'}" if brew else BREW)
+        line(shutil.which(x), x, f"brew install {'exiftool' if x == 'exiftool' else 'ffmpeg'}" if brew else PIXI)
+    if shutil.which("ffmpeg"):
+        enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], check=False, capture_output=True, text=True).stdout
+        acc = subprocess.run(["ffmpeg", "-hide_banner", "-hwaccels"], check=False, capture_output=True, text=True).stdout
+        line(" libx264 " in enc and "videotoolbox" in acc, f"ffmpeg 有 x264 編碼和硬體解碼（{shutil.which('ffmpeg')}）",
+             "這個 ffmpeg 少了必要功能。pixi 裝的要 GPL 版：~/.pixi/bin/pixi global remove ffmpeg 後再 pixi global install \"ffmpeg[build=gpl*]\"")
     line(Path("/Applications/Edits.app").is_dir() or Path("~/Applications/Edits.app").expanduser().is_dir(), "Edits", f"到官方網頁 {EDITS} 下載（免費），拖進「應用程式」資料夾，打開後照畫面完成設定")
     line(listening(PORT), f"Edits 的自動化服務（127.0.0.1:{PORT}）", "Edits 沒開，或還沒開啟：Edits → 設定 → Automation → 開啟 Enable Automation Server，再照 references/setup.md 第 2 節接到 AI 助手；改過連接埠就忽略這行", need=False)
     line((cm.HERE.parents[1] / "color-style/scripts/grade.py").is_file(), "color-style skill", "要和 snow-reels 放在同一層資料夾")

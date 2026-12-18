@@ -6,15 +6,21 @@
 
 ## 1. 裝好需要的軟體
 
-**不要假設使用者有 Homebrew**，先查：`command -v brew uv ffmpeg exiftool`（也看 `/opt/homebrew/bin/brew`）。缺什麼就照下表，一次告訴使用者要裝哪些、從哪裡來、要不要密碼，得到同意才裝。
+**不要假設使用者有 Homebrew**，先查：`command -v brew uv ffmpeg exiftool`（也看 `/opt/homebrew/bin/brew` 和 `~/.pixi/bin`）。缺什麼就照下表，一次告訴使用者要裝哪些、從哪裡來、要不要密碼，得到同意才裝。
 
-| 缺的 | 有 Homebrew | 沒有 Homebrew |
+| 缺的 | 有 Homebrew | 沒有 Homebrew（不用密碼，AI 可以代跑） |
 |---|---|---|
-| uv | `brew install uv` | 官方安裝程式，不用密碼，AI 可以代跑：`curl -LsSf https://astral.sh/uv/install.sh \| sh`，裝在 `~/.local/bin`，同一個終端機要用完整路徑或重開 |
-| ffmpeg、ffprobe | `brew install ffmpeg` | ffmpeg 官方沒有給 Apple 晶片直接用的版本，請使用者先裝 Homebrew（下面） |
-| exiftool | `brew install exiftool` | 同上；或到 https://exiftool.org 下載 macOS 安裝檔（.pkg），雙擊安裝 |
+| uv | `brew install uv` | 官方安裝程式：`curl -LsSf https://astral.sh/uv/install.sh \| sh`，裝在 `~/.local/bin` |
+| ffmpeg、ffprobe、exiftool | `brew install ffmpeg exiftool` | 用 pixi（conda-forge 社群套件）：`curl -fsSL https://pixi.sh/install.sh \| PIXI_NO_TELEMETRY=1 sh`，再 `~/.pixi/bin/pixi global install "ffmpeg[build=gpl*]" exiftool` |
 
-**裝 Homebrew 要由使用者自己做**：它會要 Mac 的登入密碼，AI 不能代輸入。可以用 `open https://brew.sh` 幫使用者打開官網，請使用者把首頁那一行安裝指令貼到**自己的終端機**（「應用程式 → 工具程式 → 終端機」）執行，照畫面按 Enter、輸入密碼，約 5–10 分鐘。最後畫面若出現「Next steps」的兩三行指令，也要照貼，不然找不到 `brew`。裝好告訴 AI，再繼續。
+**沒有 Homebrew 時用 pixi**，不要叫使用者為了這個去裝 Homebrew：
+- 一定要寫 `"ffmpeg[build=gpl*]"`：一般版沒有輸出影片要用的 x264 編碼器。`start.py check` 會驗證這點。
+- 下載約 550MB、裝好佔約 600MB（`~/.pixi` 和 `~/Library/Caches/rattler`），先告訴使用者。
+- 安裝程式會在 `~/.zshrc` 加一行 PATH；沒重開終端機也沒關係，skill 的程式會自己找 `~/.pixi/bin`。
+- 程式只裝在使用者自己的家目錄，移除就是刪掉 `~/.pixi`。
+- ffmpeg 官方沒有給 Apple 晶片的現成版本（官網連到的是 Intel 版），所以不用那個。
+
+使用者偏好 Homebrew 也可以：它要 Mac 的登入密碼，**由使用者自己裝**，AI 可以用 `open https://brew.sh` 打開官網，請使用者把首頁那一行安裝指令貼到自己的終端機執行，最後的「Next steps」幾行也要照貼。裝好再 `brew install ffmpeg exiftool`。
 
 接著 `start.py check` 會逐項列出還缺什麼和怎麼修。第一次執行會下載約 1GB 的 Python 套件，先告訴使用者。`start.py model` 下載人物偵測模型（5.4MB，Ultralytics YOLO11n，AGPL-3.0 授權）。
 
