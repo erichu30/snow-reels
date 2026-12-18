@@ -1,6 +1,7 @@
 """共用：設定、資料庫、單一標準的量測（手機與 360 都先變成同尺寸的人物視角）"""
 import argparse
 import json
+import math
 import os
 import sqlite3
 import subprocess
@@ -141,7 +142,18 @@ def db():
           h real, me real, sharp real, steady real, action real, air real, air_t real, fall int, snow real, board real,
           unique(path, t0));"""
     )
+    if "ts" not in {r[1] for r in c.execute("pragma table_info(files)")}:
+        c.execute("alter table files add column ts text")  # 拍攝時間 HH:MM，舊資料庫自動補欄
     return c
+
+
+def area(lat, lon):
+    """所在雪場的名稱；不在任何設定的雪場範圍就回 None"""
+    for a in CFG["areas"]:
+        dy, dx = (lat - a["lat"]) * 111, (lon - a["lon"]) * 111 * math.cos(math.radians(lat))
+        if math.hypot(dx, dy) <= a["km"]:
+            return a["name"]
+    return None
 
 
 def excluded(p):

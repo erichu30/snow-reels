@@ -6,12 +6,14 @@
   scan.py approve 編號…             手動允許掃描（check 判成 unsure／notski 但使用者說要用的）
   scan.py skip 編號…                永遠不打開
   scan.py seed 檔案.json            把已人工確認過的清單直接設為 approved
+  scan.py rule add skip|only|must [--day 2026-02-16 | 2026-02-01..2026-02-20] [--time 18:00-23:59] [--dir 資料夾] [--name 檔名] [--place 雪場|elsewhere|nogps] [--note 說明]
+                                    掃描前使用者說的「不要／只看／一定要用」；rule list 列出、rule rm 編號 刪除
+  scan.py approve must              使用者看過「一定要用」的清單後，才允許掃描
   scan.py 360 [資料夾…]             登記 360 影片（只限設定的滑雪資料夾）：X5 登記低畫質檔 LRV，其他相機登記 App 匯出的全景影片
   scan.py run [--limit N]           掃描 approved 的檔案，可中斷續跑
 """
 import argparse
 import json
-import math
 import re
 import subprocess
 import time
@@ -20,6 +22,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import common as cm
+import rules
 import vis
 
 VIDEO = (".mov", ".mp4", ".m4v")
@@ -35,12 +38,7 @@ def model():
     return _M
 
 
-def area(lat, lon):
-    for a in cm.CFG["areas"]:
-        dy, dx = (lat - a["lat"]) * 111, (lon - a["lon"]) * 111 * math.cos(math.radians(lat))
-        if math.hypot(dx, dy) <= a["km"]:
-            return a["name"]
-    return None
+area = cm.area
 
 
 def meta(paths):
@@ -94,8 +92,50 @@ def fresh(c, fs):
     return out
 
 
-def put(c, *row):
-    c.execute("insert or replace into files values(?,?,?,?,?,?,?,?,?,?)", row)
+def put(c, *row, ts=None):
+    c.execute("insert or replace into files(path,size,kind,day,dur,hlg,status,lat,lon,cam,ts) values(?,?,?,?,?,?,?,?,?,?,?)", (*row, ts))
+
+
+def ts_of(r):
+    """拍攝時間 HH:MM（當地時間）。CreateDate 是 UTC，不拿來用"""
+    for k in ("DateTimeOriginal", "CreationDate"):
+        m = re.match(r"20\d\d:\d\d:\d\d (\d\d:\d\d)", str(r.get(k) or ""))
+        if m:
+            return m[1]
+    return None
+
+
+def fill_ts(c):
+    """有時段規則時，補上舊資料沒存的拍攝時間（只讀 metadata，不打開畫面）"""
+    if not rules.needs_ts(c):
+        return
+    ps = [r["path"] for r in c.execute("select path from files where ts is null and kind in ('phone','pano') and status!='skip'") if Path(r["path"]).is_file()]
+    for r in meta(ps):
+        c.execute("update files set ts=? where path=?", (ts_of(r), r["SourceFile"]))
+    for r in c.execute("select path from files where ts is null and kind='x5'").fetchall():
+        c.execute("update files set ts=? where path=?", (x5_ts(Path(r["path"]).name), r["path"]))
+    c.commit()
+
+
+def x5_ts(name):
+    m = re.match(r"LRV_\d{8}_(\d\d)(\d\d)", name)
+    return f"{m[1]}:{m[2]}" if m else None
+
+
+def use_rules(c):
+    """套用使用者的規則並印出結果；每個步驟開始或登記完都跑一次"""
+    fill_ts(c)
+    n = rules.apply(c)
+    if n["skip"]:
+        print(f"照「不要」的規則排除 {n['skip']} 支（不會打開）")
+    if n["must"]:
+        print(f"照「一定要用」的規則找到 {n['must']} 支，先用 show must 列給使用者確認，對方同意後 approve must")
+    if t := rules.scope_text(c):
+        print(t)
+
+
+def scoped(c, rows):
+    return [r for r in rows if rules.in_scope(c, r)]
 
 
 def videos(d):
@@ -155,26 +195,28 @@ def cmd_list(c, a):
         n[st] += 1
         if st == "elsewhere":
             n[f"  elsewhere 約 ({lat:.1f}, {lon:.1f})"] += 1
-        put(c, str(f), s, "phone", day_of(r), dur, 0, st, lat if gps else None, lon if gps else None, cam)
+        put(c, str(f), s, "phone", day_of(r), dur, 0, st, lat if gps else None, lon if gps else None, cam, ts=ts_of(r))
     c.commit()
     for k, v in sorted(n.items(), key=lambda x: x[0].strip()):
         print(k, v)
-    print("新登記", len(fs), "支；尚未打開任何畫面。先問使用者有沒有不能開的（skip 編號…），再 check")
+    print("新登記", len(fs), "支；尚未打開任何畫面")
+    use_rules(c)
+    print("使用者看過之後還有不能開的就 skip 編號…，再 check")
 
 
 def cmd_show(c, a):
     q = "select rowid, * from files" + (" where status=?" if a.args else "") + " order by day, path"
     for r in c.execute(q, a.args[:1]):
-        print(f"{r['rowid']:5d} {r['status']:9s} {r['day'] or '日期不明':10s} {r['dur']:6.1f}s {Path(r['path']).name}  {r['cam'] or ''}")
+        print(f"{r['rowid']:5d} {r['status']:9s} {r['day'] or '日期不明':10s} {r['ts'] or '':5s} {r['dur']:6.1f}s {Path(r['path']).name}  {r['cam'] or ''}")
 
 
 def cmd_mark(c, a):
     st = "approved" if a.cmd == "approve" else "skip"
-    if a.args == ["resort"] and st == "approved":
-        n = c.execute("update files set status='approved' where status='resort'").rowcount
+    if a.args in (["resort"], ["must"]) and st == "approved":
+        n = c.execute("update files set status='approved' where status=?", a.args).rowcount
     else:
         if not all(x.isdigit() for x in a.args):
-            raise SystemExit("請給 show 列出的編號，或 approve resort")
+            raise SystemExit("請給 show 列出的編號，或 approve resort、approve must")
         n = 0
         for x in a.args:
             if st == "skip":
@@ -193,7 +235,9 @@ def look(p, dur):
 
 def cmd_check(c, a):
     """地點在雪場或沒有地點的，看三格決定要不要掃；地點明確在別處的不打開"""
-    todo = [(r["path"], r["dur"]) for r in c.execute("select path, dur from files where kind='phone' and status in ('resort','nogps') order by day, path")]
+    use_rules(c)
+    rows = scoped(c, c.execute("select path, dur, day, ts, lat, lon from files where kind='phone' and status in ('resort','nogps') order by day, path").fetchall())
+    todo = [(r["path"], r["dur"]) for r in rows]
     todo = [x for x in todo if not cm.excluded(x[0])][: a.limit]
     n = Counter()
     with ProcessPoolExecutor(a.jobs) as ex:
@@ -218,8 +262,9 @@ def cmd_seed(c, a):
         cam = f"{r.get('Make') or ''} {r.get('Model') or ''}".strip()
         st = "export" if "FixFrame" in cam or "insta360" in cam.lower() else "approved"
         n[st] += 1
-        put(c, r["SourceFile"], Path(r["SourceFile"]).stat().st_size, "phone", day_of(r), float(r.get("Duration") or 0), 0, st, r.get("GPSLatitude") or None, r.get("GPSLongitude") or None, cam)
+        put(c, r["SourceFile"], Path(r["SourceFile"]).stat().st_size, "phone", day_of(r), float(r.get("Duration") or 0), 0, st, r.get("GPSLatitude") or None, r.get("GPSLongitude") or None, cam, ts=ts_of(r))
     c.commit()
+    use_rules(c)
     print(dict(n), "找不到檔案", sum(not Path(p).is_file() for p in ps))
 
 
@@ -243,9 +288,10 @@ def cmd_360(c, a):
         fs = fresh(c, [f for d in roots for f in sorted(d.glob("LRV_*.lrv"))])
         for f in fs:
             n = f.name.split("_")[1]
-            put(c, str(f), f.stat().st_size, "x5", f"{n[:4]}-{n[4:6]}-{n[6:8]}", 0, 0, "approved", None, None, cam)
+            put(c, str(f), f.stat().st_size, "x5", f"{n[:4]}-{n[4:6]}-{n[6:8]}", 0, 0, "approved", None, None, cam, ts=x5_ts(f.name))
         c.commit()
         print("登記 360", len(fs))
+        use_rules(c)
         return
     import pano
 
@@ -254,8 +300,9 @@ def cmd_360(c, a):
     info = {r["SourceFile"]: r for r in meta([str(f) for f in fs])}
     for f in fs:
         r = info.get(str(f), {})
-        put(c, str(f), f.stat().st_size, "pano", day_of(r), float(r.get("Duration") or 0), 0, "approved", None, None, f"{r.get('Make') or ''} {r.get('Model') or ''}".strip() or cam)
+        put(c, str(f), f.stat().st_size, "pano", day_of(r), float(r.get("Duration") or 0), 0, "approved", None, None, f"{r.get('Make') or ''} {r.get('Model') or ''}".strip() or cam, ts=ts_of(r))
     c.commit()
+    use_rules(c)
     print("登記 360 全景影片", len(fs), f"（另有 {len(vs) - len(fs)} 支不是寬高 2:1 的全景，不登記）" if len(vs) > len(fs) else "")
     if vs and not fs:
         print("注意：沒有找到全景影片。要用相機 App 匯出「360 全景影片」（寬高 2:1），不是已經剪成一般畫面的影片")
@@ -324,8 +371,9 @@ def run(kind, p):
 
 
 def cmd_run(c, a):
-    todo = [(r["kind"], r["path"]) for r in c.execute("select kind, path from files where status='approved' order by day, path")][: a.limit]
-    todo = [x for x in todo if not cm.excluded(x[1])]
+    use_rules(c)
+    rows = scoped(c, c.execute("select kind, path, day, ts, lat, lon from files where status='approved' order by day, path").fetchall())
+    todo = [(r["kind"], r["path"]) for r in rows if not cm.excluded(r["path"])][: a.limit]
     print("待掃", len(todo), flush=True)
     with ProcessPoolExecutor(a.jobs) as ex:
         for i, f in enumerate(as_completed([ex.submit(run, *x) for x in todo]), 1):
@@ -341,17 +389,41 @@ def cmd_run(c, a):
             print(i, Path(p).name, st, len(ws), flush=True)
 
 
+def cmd_rule(c, a):
+    op, rest = a.args[0], a.args[1:]
+    if op == "add":
+        if len(rest) != 1:
+            raise SystemExit("用法：rule add skip|only|must --day … [--time …] [--dir …] [--name …] [--place …]")
+        i = rules.add(c, rest[0], day=a.day, time=a.time, dir=a.dir, name=a.name, place=a.place, note=a.note or "")
+        r = rules.get(c, i)
+        print(f"規則 {i}：{rules.KINDS[r['kind']]} {rules.describe(r)}")
+        use_rules(c)
+    elif op == "list":
+        rs = rules.all_rules(c)
+        for r in rs:
+            print(f"{r['id']:3d} {rules.KINDS[r['kind']]:5s} {rules.describe(r)}")
+        print("還沒有規則" if not rs else "")
+    elif op == "rm":
+        if not rest or not all(x.isdigit() for x in rest):
+            raise SystemExit("用法：rule rm 編號…（編號看 rule list）")
+        print("刪除", rules.remove(c, rest), "條；已排除（skip）或已確認的檔案狀態不會自動改回，要用的話 approve 編號")
+    else:
+        raise SystemExit("rule 後面接 add、list 或 rm")
+
+
 def main():
     q = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    q.add_argument("cmd", choices=["list", "show", "check", "approve", "skip", "seed", "360", "x5", "run"], help="x5 是 360 的舊名")
+    q.add_argument("cmd", choices=["list", "show", "check", "approve", "skip", "seed", "360", "x5", "run", "rule"], help="x5 是 360 的舊名")
     q.add_argument("args", nargs="*")
     q.add_argument("--limit", type=int)
     q.add_argument("--jobs", type=int, default=3)
+    for k, h in [("day", "2026-02-16 或 2026-02-01..2026-02-20"), ("time", "18:00-23:59"), ("dir", "資料夾名稱的一部分"), ("name", "檔名的一部分"), ("place", "雪場名稱、elsewhere 或 nogps"), ("note", "說明")]:
+        q.add_argument(f"--{k}", help=f"rule add 用：{h}")
     a = q.parse_args()
-    need = {"list": 2, "approve": 1, "skip": 1, "seed": 1}.get(a.cmd, 0)
+    need = {"list": 2, "approve": 1, "skip": 1, "seed": 1, "rule": 1}.get(a.cmd, 0)
     if len(a.args) < need:
         q.error(f"{a.cmd} 參數不足")
-    {"list": cmd_list, "show": cmd_show, "check": cmd_check, "approve": cmd_mark, "skip": cmd_mark, "seed": cmd_seed, "360": cmd_360, "x5": cmd_360, "run": cmd_run}[a.cmd](cm.db(), a)
+    {"list": cmd_list, "show": cmd_show, "check": cmd_check, "approve": cmd_mark, "skip": cmd_mark, "seed": cmd_seed, "360": cmd_360, "x5": cmd_360, "run": cmd_run, "rule": cmd_rule}[a.cmd](cm.db(), a)
 
 
 if __name__ == "__main__":
