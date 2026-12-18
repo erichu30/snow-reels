@@ -39,6 +39,9 @@ def own():
 
 
 def write(d):
+    if b := cm.broken():
+        raise SystemExit(f"{b} 是壞掉的捷徑（指到 {b.readlink()}，那裡已經不存在），沒有寫入。"
+                         "私人 repo 搬走了就重跑它的 install.sh；不用了就刪掉這個捷徑再跑一次")
     cm.CONFIG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = cm.CONFIG.with_suffix(".tmp")
     tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n")
@@ -65,19 +68,26 @@ def check(_):
 
     print("== 這台 Mac")
     line(sys.platform == "darwin" and platform.machine() == "arm64", "Apple 晶片的 Mac", "影片解碼和人物偵測只支援 Apple 晶片的 Mac")
-    brew = shutil.which("brew") or Path("/opt/homebrew/bin/brew").is_file()
+    brew = shutil.which("brew") or next((b for b in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew") if Path(b).is_file()), None)
     for x in ("ffmpeg", "ffprobe", "exiftool"):
-        line(shutil.which(x), x, f"brew install {'exiftool' if x == 'exiftool' else 'ffmpeg'}" if brew else PIXI)
-    if shutil.which("ffmpeg"):
-        enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], check=False, capture_output=True, text=True).stdout
-        acc = subprocess.run(["ffmpeg", "-hide_banner", "-hwaccels"], check=False, capture_output=True, text=True).stdout
-        line(" libx264 " in enc and "videotoolbox" in acc, f"ffmpeg 有 x264 編碼和硬體解碼（{shutil.which('ffmpeg')}）",
-             "這個 ffmpeg 少了必要功能。pixi 裝的要 GPL 版：~/.pixi/bin/pixi global remove ffmpeg 後再 pixi global install \"ffmpeg[build=gpl*]\"")
+        line(shutil.which(x), x, f"{brew} install {'exiftool' if x == 'exiftool' else 'ffmpeg'}" if brew else PIXI)
+    if ff := shutil.which("ffmpeg"):
+        enc = subprocess.run([ff, "-hide_banner", "-encoders"], check=False, capture_output=True, text=True).stdout
+        acc = subprocess.run([ff, "-hide_banner", "-hwaccels"], check=False, capture_output=True, text=True).stdout
+        if "/.pixi/" in ff:
+            fix = "pixi 裝的要 GPL 版：~/.pixi/bin/pixi global remove ffmpeg 後再 ~/.pixi/bin/pixi global install \"ffmpeg[build=gpl*]\""
+        elif brew and Path(ff).resolve().is_relative_to(Path(brew).resolve().parents[1]):
+            fix = f"{brew} reinstall ffmpeg"
+        else:
+            fix = f"這個 ffmpeg 不是 Homebrew 或 pixi 裝的；改用 {f'{brew} install ffmpeg' if brew else 'pixi（見 references/setup.md 第 1 節）'}，並把它放到 PATH 前面"
+        line(" libx264 " in enc and "videotoolbox" in acc, f"ffmpeg 有 x264 編碼和硬體解碼（{ff}）", "這個 ffmpeg 少了必要功能。" + fix)
     line(Path("/Applications/Edits.app").is_dir() or Path("~/Applications/Edits.app").expanduser().is_dir(), "Edits", f"到官方網頁 {EDITS} 下載（免費），拖進「應用程式」資料夾，打開後照畫面完成設定")
     line(listening(PORT), f"Edits 的自動化服務（127.0.0.1:{PORT}）", "Edits 沒開，或還沒開啟：Edits → 設定 → Automation → 開啟 Enable Automation Server，再照 references/setup.md 第 2 節接到 AI 助手；改過連接埠就忽略這行", need=False)
     line((cm.HERE.parents[1] / "color-style/scripts/grade.py").is_file(), "color-style skill", "要和 snow-reels 放在同一層資料夾")
     line(Path(c["yolo"]).expanduser().is_file(), "人物偵測模型", "start.py model")
     print("== 個人設定")
+    if b := cm.broken():
+        line(False, f"{b} 是壞掉的捷徑（指到 {b.readlink()}）", "私人 repo 搬走了就重跑它的 install.sh；不用了就刪掉這個捷徑")
     line(cm.CONFIG.is_file(), str(cm.CONFIG), "start.py init")
     line(c["phone_roots"] or c["360_roots"], "素材資料夾", "start.py init --phone … 或 --360 …")
     if c["360_roots"]:

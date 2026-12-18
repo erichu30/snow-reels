@@ -13,11 +13,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "x5"))
 
-# 沒有 Homebrew 時，ffmpeg、exiftool 用 pixi 裝在 ~/.pixi/bin（見 references/setup.md 第 1 節）。
-# 接在 PATH 最後：有 Homebrew 版就用 Homebrew 的；沒重開終端機也找得到
-_PIXI = Path.home() / ".pixi/bin"
-if _PIXI.is_dir() and str(_PIXI) not in os.environ.get("PATH", "").split(os.pathsep):
-    os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + str(_PIXI)
+import paths  # noqa: F401  # 補上 Homebrew、pixi 的 ffmpeg 位置（在 x5/，上一行加進搜尋路徑後才找得到）
 
 
 def _config():
@@ -30,6 +26,14 @@ def _config():
 
 
 CONFIG = _config()
+
+
+def broken():
+    """設定檔或它所在的資料夾是壞掉的捷徑（例如私人 repo 搬走了）→ 那個捷徑；沒壞回傳 None"""
+    for p in (CONFIG, *CONFIG.parents):
+        if p.is_symlink() and not p.exists():
+            return p
+    return None
 
 
 
@@ -86,6 +90,10 @@ def settings():
         u.setdefault("360_roots", u["x5_roots"])
         if u["x5_roots"]:
             u.setdefault("cam360", "x5")
+    if "data" not in u:  # 舊版預設資料夾是 ~/ski-reels；升級後沒設定過就繼續用舊的，片段清單和模型才不會「不見」
+        old, new = Path("~/ski-reels").expanduser(), Path(d["data"]).expanduser()
+        if old.is_dir() and not new.exists():
+            d["data"] = "~/ski-reels"
     o = d | u | {"frame360": d["frame360"] | u.get("frame360", {})}
     o.pop("x5_roots", None)
     if o["cam360"] not in CAMS360:

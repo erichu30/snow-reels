@@ -5,7 +5,7 @@ import subprocess
 
 import cv2
 import numpy as np
-
+import paths  # noqa: F401  # 單獨執行時也找得到 Homebrew／pixi 的 ffmpeg
 from imu import load, records
 
 # 感測器 -> 鏡頭（x 右、y 下、z 前），由 calib.py 求得後取整
