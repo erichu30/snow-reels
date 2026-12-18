@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>滑雪片段清單</title>
+<meta name="claude:search" content="滑雪影片片段的可搜尋清單，用關鍵字或標籤篩選，每段有三格縮圖、日期、檔名、秒數和評價。點選片段可以複製編號。深藍底的縮圖牆，像素材庫或 shot list。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1b2a);--ink:light-dark(#10202f,#eef4f8);--dim:light-dark(#4d6070,#a9bccb);--line:light-dark(#ccd7df,#2b4156);--top:#12385c;--hit:#f2b632}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "PingFang TC","Noto Sans TC",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+header{background:var(--top);color:#fff;padding:24px max(4vw,16px)}
+h1{font-size:34px;line-height:1.1;margin:0 0 14px}
+input{width:100%;height:48px;font:inherit;font-size:17px;border:0;border-radius:8px;padding:0 14px;background:#fff;color:#10202f}
+#tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{font:inherit;min-height:44px;border-radius:8px;border:1px solid #6f93b3;background:none;color:inherit;padding:0 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--hit);border-color:var(--hit);color:#10202f;font-weight:600}
+:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+main{padding:16px max(4vw,16px);max-width:1320px;margin:auto}
+#n{color:var(--dim);margin:0 0 12px}
+#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px 18px}
+.c{border:0;padding:0;text-align:start;display:block;border-radius:0;min-height:0}
+.c img{width:100%;aspect-ratio:405/240;object-fit:cover;display:block;border-radius:6px;background:var(--line)}
+.c[aria-pressed=true]{background:none;color:inherit;font-weight:400}
+.c[aria-pressed=true] img{outline:4px solid var(--hit)}
+.c b{font-size:17px}.c span{display:block;font-size:14px;color:var(--dim);overflow-wrap:anywhere}
+.c .r{display:inline;font-weight:600;color:var(--ink)}
+.no img{opacity:.45}
+#bar{position:fixed;inset:auto 0 0;background:var(--top);color:#fff;padding:12px max(4vw,16px);display:flex;gap:12px;align-items:center;justify-content:space-between}
+#bar[hidden]{display:none}
+</style></head><body>
+<header><h1>滑雪片段清單</h1>
+<input id="q" type="search" placeholder="例如：夜晚 邊坡" aria-label="搜尋片段，用空格分開多個詞">
+<div id="tags"></div></header>
+<main><p id="n" aria-live="polite"></p><div id="g"></div></main>
+<div id="bar" hidden><span id="sel"></span><button id="copy" type="button">複製編號</button></div>
+<script>{
+const IMG=__IMG__,D=__DATA__,$=i=>document.getElementById(i),on=new Set(),pick=new Set();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hit=(r,w)=>{const g=D.same.find(s=>s.includes(w));return g?[...r.tags,r.who].some(t=>g.includes(t.toLowerCase())):r.s.includes(w)};
+const bar=()=>{$('bar').hidden=!pick.size;$('sel').textContent='已選 '+pick.size+' 段：'+[...pick].join('、')};
+const draw=()=>{
+ const w=[...$('q').value.toLowerCase().split(/\s+/).filter(Boolean),...on].map(x=>x.toLowerCase());
+ const L=D.rows.filter(r=>w.every(x=>hit(r,x)));
+ $('n').textContent=L.length?L.length+' 段，推薦的排前面。點縮圖可以選取。':'清單裡沒有符合的片段，少打一個詞試試。';
+ $('g').innerHTML=L.map(r=>`<button type="button" class="c${r.rate=='不要'?' no':''}" data-i="${esc(r.id)}" aria-pressed="${pick.has(r.id)}"><img loading="lazy" src="${IMG?IMG[r.id]||'':'t/'+esc(r.id)+'.jpg'}" alt="${esc(r.tags.join(' '))}"><b>${esc(r.id)}</b> <span class="r">${esc(r.rate)}</span> ${esc(r.who)}，${esc(r.tags.join('、'))}<span>${esc(r.note)}</span><span>${esc(r.day)} ${esc(r.file)} ${r.t0}–${r.t1} 秒${r.used.length?'，用於 '+esc(r.used.join('、')):''}</span></button>`).join('');
+};
+$('tags').innerHTML=['我','朋友','風景','推薦','不要',...D.tags].map(t=>`<button type="button" aria-pressed="false" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+$('tags').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;on.has(t)?on.delete(t):on.add(t);b.setAttribute('aria-pressed',on.has(t));draw()};
+$('g').onclick=e=>{const b=e.target.closest('.c');if(!b)return;const i=b.dataset.i;pick.has(i)?pick.delete(i):pick.add(i);b.setAttribute('aria-pressed',pick.has(i));bar()};
+$('q').oninput=draw;
+$('copy').onclick=async()=>{const t='用這幾段：'+[...pick].join('、');try{await navigator.clipboard.writeText(t);$('copy').textContent='已複製'}catch{$('sel').textContent=t}setTimeout(()=>{$('copy').textContent='複製編號'},1500)};
+draw();
+}</script></body></html>

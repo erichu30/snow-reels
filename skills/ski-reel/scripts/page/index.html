@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-page="">
+<head>
+<meta charset="utf-8">
+<title>滑雪片段挑選</title>
+<meta name="claude:search" content="A tool for reviewing short snowboarding clips one at a time. Play a clip, drag two handles on a timeline to set where it starts and ends, and mark it as wanted or not. For 360 degree clips, drag the picture to turn the camera and pinch or use a slider to go closer or wider. Like a clip picker, trim tool or 360 reframing editor.">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="psv.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1a30);--ink:light-dark(#12233f,#eef4ff);--soft:light-dark(#536480,#a9b9d4);--sky:light-dark(#1d58b0,#3f7fdc);--btn:light-dark(#eaf1fb,#1c3157);--no:#c93412;--yes:#0b7a4b;--mark:#ffb000}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Noto Sans TC","PingFang TC",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;min-height:44px;border:0;border-radius:10px;background:var(--btn);padding:0 8px;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+button:disabled{opacity:.4}
+button[aria-pressed=true]{background:var(--sky);color:#fff}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+#app{height:100dvh;min-height:630px;max-width:620px;margin:auto;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto auto;gap:8px}
+header{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+h1{font-size:17px;line-height:1.3;font-weight:900;margin:0}
+#sub{margin:0;color:var(--soft);font-size:13px}
+#mid{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;container-type:size}
+#stage{position:relative;justify-self:center;align-self:center;width:min(100cqw - 102px,100cqh*9/16);aspect-ratio:9/16;background:#0a1830;border-radius:10px;overflow:hidden}
+#stage.turn{touch-action:none;cursor:grab}
+#view{position:absolute;inset:0;pointer-events:none}
+#v360{position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none}
+#flat{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:16px;color:#fff;background:#0a1830;z-index:100}
+#tap{position:absolute;inset:auto 0 0;margin:auto;bottom:40%;width:max-content;padding:0 22px;background:#fff;color:#12233f;font-weight:700;z-index:101}
+#kind{position:absolute;top:8px;left:8px;padding:2px 8px;border-radius:6px;background:#0a1830cc;color:#fff;font-size:13px;font-weight:700;z-index:90;pointer-events:none}
+#side{display:flex;flex-direction:column;gap:8px;justify-content:center}
+#side button{font-size:14px;line-height:1.2}
+#time{display:grid;gap:2px}
+.cap{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--soft)}
+#line{position:relative;height:48px;margin:0 14px;touch-action:none;cursor:pointer}
+#line::before{content:"";position:absolute;inset:12px 0;background:var(--btn);border-radius:6px}
+#sel{position:absolute;inset-block:12px;background:color-mix(in srgb,var(--sky) 55%,transparent)}
+#marks i{position:absolute;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--mark)}
+#now{position:absolute;inset-block:8px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none}
+.h{position:absolute;inset-block:0;width:44px;cursor:ew-resize;touch-action:none}
+.h::after{content:"";position:absolute;inset-block:8px;width:14px;background:var(--sky)}
+#hin{transform:translateX(-100%)}#hin::after{right:0;border-radius:7px 0 0 7px}
+#hout::after{left:0;border-radius:0 7px 7px 0}
+#fov{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+#fov input{width:100%;height:36px;margin:0;accent-color:var(--sky)}
+#fov .cap{grid-column:1/-1;margin-bottom:-6px}
+#mark{display:grid;grid-template-columns:1fr 1.3fr 1.3fr 1fr;gap:8px}
+#mark button{min-height:52px}#bw,#bn{font-weight:900;font-size:17px}
+#bw[aria-pressed=true]{background:var(--yes)}#bn[aria-pressed=true]{background:var(--no)}
+#foot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
+#foot small{display:block;font-size:13px;color:var(--soft)}#foot button{flex:none}
+dialog{width:min(620px,100vw);max-width:none;height:100dvh;max-height:none;margin:auto;padding:0 14px 24px;border:0;background:var(--bg);color:var(--ink);overflow-y:auto}
+dialog::backdrop{background:#0a1830b0}
+#bar{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(4,1fr) auto;gap:6px;padding:10px 0;background:var(--bg)}
+#bar button{font-size:14px;padding:0 6px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:10px}
+#grid button{display:grid;gap:4px;align-content:start;padding:0;background:none;text-align:start;font-size:13px;line-height:1.3}
+#grid span{position:relative;display:block;aspect-ratio:9/16;border-radius:8px;overflow:hidden;background:var(--btn)}
+#grid img{width:100%;height:100%;object-fit:cover;display:block}
+#grid b{position:absolute;inset:auto 0 0;padding:3px 6px;color:#fff;font-size:13px;background:#0a1830cc}
+#grid .want b{background:var(--yes)}#grid .no b{background:var(--no)}#grid .no img{opacity:.45}
+</style>
+</head>
+<body>
+<div id="app">
+<header><div><h1 id="ttl">滑雪片段挑選</h1><p id="sub">拉兩端選起訖，再按想要或不要</p></div><button id="all">全部片段</button></header>
+<div id="mid">
+<div id="stage"><video id="v360" muted playsinline loop preload="auto"></video><div id="view"></div><video id="flat" muted playsinline loop preload="auto" hidden></video><span id="kind" hidden></span><div id="wait">載入中</div><button id="tap" hidden>按一下播放</button></div>
+<div id="side"><button id="play">播放</button><button id="slow" aria-pressed="false">慢速</button><button id="only" aria-pressed="false">只播選取</button><button id="first" aria-pressed="false">當開場</button><button id="reset">取景重設</button><button id="before" aria-pressed="false">要看更前面</button><button id="after" aria-pressed="false">要看更後面</button></div>
+</div>
+<div id="time"><div class="cap"><span id="tip">拖兩端選起訖</span><span id="len"></span></div>
+<div id="line"><div id="sel"></div><div id="marks"></div><div id="now"></div><div class="h" id="hin" data-k="in" role="slider" tabindex="0" aria-label="起點" aria-valuemin="0"></div><div class="h" id="hout" data-k="out" role="slider" tabindex="0" aria-label="終點" aria-valuemin="0"></div></div></div>
+<div id="fov"><div class="cap"><span>拖畫面轉方向，兩指或拉桿調遠近</span><span id="deg"></span></div><span>廣</span><input id="zoom" type="range" min="80" max="172" step="1" aria-label="遠近"><span>近</span></div>
+<div id="mark"><button id="prev">上一段</button><button id="bn" aria-pressed="false">不要</button><button id="bw" aria-pressed="false">想要</button><button id="next">下一段</button></div>
+<div id="foot"><div><span id="count"></span><small id="state">讀取中</small></div><button id="copy">複製結果</button></div>
+</div>
+<dialog id="list" aria-label="全部片段"><div id="bar"></div><div id="grid"></div></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

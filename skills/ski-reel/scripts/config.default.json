@@ -1,0 +1,12 @@
+{
+  "data": "~/ski-reels",
+  "movies": "~/Movies",
+  "phone_roots": [],
+  "x5_roots": [],
+  "exclude": [],
+  "areas": [],
+  "outfit": null,
+  "names": [],
+  "max360": 3,
+  "frame360": {"scale": 0.8, "y": 0.6, "hfov_max": 168}
+}

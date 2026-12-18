@@ -1,0 +1,10 @@
+{
+  "note": "範例：約 18 秒的順暢滑行，30fps 格數＋類型。換歌時依新歌拍點改 frames",
+  "slots": [
+    {"frames": 127, "type": "ride"}, {"frames": 43, "type": "ride"}, {"frames": 28, "type": "ride"},
+    {"frames": 14, "type": "scenery"}, {"frames": 29, "type": "ride"}, {"frames": 28, "type": "ride"},
+    {"frames": 42, "type": "ride"}, {"frames": 14, "type": "scenery"}, {"frames": 43, "type": "ride"},
+    {"frames": 29, "type": "ride"}, {"frames": 28, "type": "ride"}, {"frames": 28, "type": "jump"},
+    {"frames": 28, "type": "ride"}, {"frames": 15, "type": "scenery"}, {"frames": 57, "type": "ride"}
+  ]
+}

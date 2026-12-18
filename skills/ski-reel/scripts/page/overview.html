@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-page="">
+<head>
+<meta charset="utf-8">
+<title>全部滑雪片段</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1a30);--ink:light-dark(#12233f,#eef4ff);--soft:light-dark(#536480,#a9b9d4);--sky:light-dark(#1d58b0,#3f7fdc);--btn:light-dark(#eaf1fb,#1c3157);--no:#c93412;--yes:#0b7a4b;--mark:#ffb000}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Noto Sans TC","PingFang TC",sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit;min-height:44px;border:0;border-radius:10px;background:var(--btn);padding:0 10px;cursor:pointer;touch-action:manipulation}
+button{-webkit-user-select:none;user-select:none}
+button:disabled{opacity:.4}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+header{max-width:1200px;margin:auto;padding:14px 14px 4px}
+h1{font-size:20px;line-height:1.3;font-weight:900;margin:0}
+header p{margin:2px 0 0;color:var(--soft);font-size:14px}
+#bar{position:sticky;top:0;z-index:5;background:var(--bg)}
+#bar>div{max-width:1200px;margin:auto;padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#tabs{display:flex;gap:6px;flex:1 1 300px}
+#tabs button{flex:1;font-weight:700}
+#tabs button[aria-pressed=true]{background:var(--sky);color:#fff}
+#pickers{display:flex;gap:6px;flex:1 1 300px}
+select{flex:1;font-size:14px}
+#state{font-size:13px;color:var(--soft);flex:none}
+#state.bad{color:var(--no);font-weight:700}
+#grid{max-width:1200px;margin:auto;padding:6px 14px 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 12px}
+.c{display:grid;gap:6px;align-content:start}
+.see{position:relative;display:block;width:100%;padding:0;aspect-ratio:9/16;overflow:hidden;background:#0a1830}
+.see img,.see video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.see b{position:absolute;top:6px;left:6px;padding:1px 7px;border-radius:6px;background:#0a1830cc;color:#fff;font-size:13px}
+.c.no .see img,.c.no .see video{opacity:.5}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.two button{font-weight:700;padding:0}
+.n[aria-pressed=true]{background:var(--no);color:#fff}.y[aria-pressed=true]{background:var(--yes);color:#fff}
+.c small{font-size:13px;line-height:1.35;color:var(--soft)}
+.c small i{font-style:normal;color:var(--ink)}
+#none{grid-column:1/-1;text-align:center;color:var(--soft);padding:50px 0}
+dialog{width:min(560px,100vw);max-width:none;height:100dvh;max-height:none;margin:auto;padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));border:0;background:var(--bg);color:var(--ink);overflow:hidden}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
+dialog::backdrop{background:#0a1830b0}
+#top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+#top p{margin:0;font-size:14px}#top small{display:block;font-size:13px;color:var(--soft)}
+#big{justify-self:center;height:100%;max-width:100%;aspect-ratio:9/16;object-fit:contain;border-radius:10px;background:#0a1830}
+#act{display:grid;grid-template-columns:1fr 1.4fr 1.4fr 1fr;gap:8px}
+#act button{min-height:52px}#act .y,#act .n{font-weight:900;font-size:17px}
+</style>
+</head>
+<body>
+<header><h1>全部滑雪片段</h1><p>程式已經照規則先勾好，你只要改勾錯的。點畫面可以放大看。360 是粗略版，手上的接縫成品會修掉。</p></header>
+<div id="bar"><div>
+<div id="tabs" role="group" aria-label="顯示"></div>
+<div id="pickers"><select id="kind" aria-label="種類"></select><select id="why" aria-label="不要的原因"></select><select id="sort" aria-label="排序"><option value="">推薦順序</option><option value="d">日期</option></select></div>
+<span id="state" role="status">讀取中</span>
+</div></div>
+<main id="grid"></main><div id="end"></div>
+<dialog id="box" aria-label="放大看">
+<div id="top"><p><span id="name"></span><small id="reason"></small></p><button id="close">關閉</button></div>
+<video id="big" muted playsinline loop></video>
+<div id="act"><button id="prev">上一段</button><button class="n" id="bn">不要</button><button class="y" id="by">要</button><button id="next">下一段</button></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
