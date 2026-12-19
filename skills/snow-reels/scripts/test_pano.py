@@ -112,3 +112,33 @@ def test_is_pano(tmp_path):
     assert pano.is_pano(tmp_path / "eq.mp4")
     assert not pano.is_pano(tmp_path / "flat.mp4")
     assert not pano.is_pano(tmp_path / "missing.mp4")
+
+
+def test_x5_single_lens_is_normal_video(tmp_path, monkeypatch):
+    """X5 單鏡頭模式錄的：原始檔是 VID_…_00_….mp4，要當一般影片，不能當 360 拼接"""
+    import scan
+
+    d = tmp_path / "360"
+    d.mkdir()
+    names = ("LRV_20260104_115405_01_132.lrv", "VID_20260104_115405_00_132.mp4", "LRV_20260105_100000_01_140.lrv", "VID_20260105_100000_00_140.insv", "LRV_20260106_090000_01_150.lrv", "VID_20260106_090001_00_150.mp4")
+    for n in names:
+        (d / n).write_bytes(b"x" * 10)
+    monkeypatch.setenv("SNOW_REELS_DB", str(tmp_path / "c.sqlite"))
+    monkeypatch.setitem(cm.CFG, "360_roots", [str(d)])
+    monkeypatch.setitem(cm.CFG, "cam360", "x5")
+    monkeypatch.setitem(cm.CFG, "exclude", [])
+    monkeypatch.setattr(scan, "settled", lambda f: True)
+    c = cm.db()
+    lrv, gone = str(d / names[0]), str(d / names[4])
+    c.execute("insert into files(path,size,kind,day,dur,hlg,status) values(?,10,'x5','2026-01-04',0,0,'ok')", (lrv,))
+    c.execute("insert into files(path,size,kind,day,dur,hlg,status) values(?,10,'x5','2026-01-06',0,0,'skip')", (gone,))
+    c.execute("insert into cands(path,kind,type,day,t0,dur) values(?,'x5','ride','2026-01-04',0,4)", (lrv,))
+    c.commit()
+    scan.cmd_360(c, argparse.Namespace(args=[]))
+    rows = {Path(r["path"]).name: (r["kind"], r["status"], r["ts"]) for r in c.execute("select path, kind, status, ts from files")}
+    assert rows == {
+        "VID_20260104_115405_00_132.mp4": ("phone", "approved", "11:54"),
+        "LRV_20260105_100000_01_140.lrv": ("x5", "approved", "10:00"),
+        "VID_20260106_090001_00_150.mp4": ("phone", "skip", "09:00"),
+    }
+    assert not c.execute("select 1 from cands where path=?", (lrv,)).fetchall(), "舊的 360 候選要清掉"

@@ -118,8 +118,17 @@ def fill_ts(c):
 
 
 def x5_ts(name):
-    m = re.match(r"LRV_\d{8}_(\d\d)(\d\d)", name)
+    m = re.match(r"(?:LRV|VID)_\d{8}_(\d\d)(\d\d)", name)
     return f"{m[1]}:{m[2]}" if m else None
+
+
+def x5_single(lrv):
+    """X5 單鏡頭模式錄的影片：原始檔是一般影片 VID_…_00_….mp4（不是 .insv），回傳它；360 影片回傳 None"""
+    n = lrv.name.split("_")
+    if len(n) != 5:
+        return None
+    # 檔尾編號每支都不同；時間可能和 LRV 差一秒，所以不比對時間
+    return next(iter(sorted(lrv.parent.glob(f"VID_{n[1]}_*_00_{Path(n[4]).stem}.mp4"))), None)
 
 
 def use_rules(c):
@@ -285,12 +294,23 @@ def cmd_360(c, a):
         for d in roots:
             if not any(d.glob("LRV_*.lrv")):
                 print(f"注意：{d} 裡沒有 LRV_*.lrv；X5 要填直接放著 .insv 和 .lrv 的那一層")
-        fs = fresh(c, [f for d in roots for f in sorted(d.glob("LRV_*.lrv"))])
-        for f in fs:
+        lrvs = [f for d in roots for f in sorted(d.glob("LRV_*.lrv"))]
+        single = {f: v for f in lrvs if (v := x5_single(f))}
+        skipped = set()
+        for f in list(single):  # 以前當 360 登記過的改成一般影片；使用者標過不要的照樣不要
+            r = c.execute("select status from files where path=?", (str(f),)).fetchone()
+            if r and r["status"] == "skip":
+                skipped.add(str(single[f]))
+            c.execute("delete from cands where path=?", (str(f),))
+            c.execute("delete from files where path=?", (str(f),))
+        fs = fresh(c, [f for f in lrvs if f not in single])
+        vs = fresh(c, list(single.values()))
+        for f in fs + vs:
             n = f.name.split("_")[1]
-            put(c, str(f), f.stat().st_size, "x5", f"{n[:4]}-{n[4:6]}-{n[6:8]}", 0, 0, "approved", None, None, cam, ts=x5_ts(f.name))
+            kind, st = ("phone", "skip" if str(f) in skipped else "approved") if f in vs else ("x5", "approved")
+            put(c, str(f), f.stat().st_size, kind, f"{n[:4]}-{n[4:6]}-{n[6:8]}", 0, 0, st, None, None, cam + ("（單鏡頭）" if f in vs else ""), ts=x5_ts(f.name))
         c.commit()
-        print("登記 360", len(fs))
+        print("登記 360", len(fs), f"；X5 單鏡頭錄的一般影片 {len(vs)} 支（當手機影片處理）" if vs else "")
         use_rules(c)
         return
     import pano
